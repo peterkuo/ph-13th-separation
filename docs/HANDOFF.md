@@ -42,3 +42,11 @@
 
 1. **GH 發布員單線建倉與上架**：建立公開 GitHub Repo `ph-13th-separation`、推送 `main`、啟用 Pages、線上驗證 `index.html` / `version.js` / `offline.html` 與投遞 `directory-queue`（依 `R181` 並標註 `data-region="PH"`）。
 2. **未來摘除 `Beta` 轉正前**：補齊全 18 語系 UI 翻譯並透過 `PERSONA-QA.md` 黑盒驗收；2027 年前檢視 `LAW_META.reviewDue` 確認菲律賓 DOLE / BIR 最新法規與免稅門檻。
+
+## GitHub 發布紀錄（GH 發布員）
+- **發布時間**：2026-12-27T13:58:38.556Z
+- **GitHub 儲存庫**：https://github.com/peterkuo/ph-13th-separation（Public，分支 `main`）
+- **Pages 來源**：`main` 根目錄（`/`）
+- **正式網址**：https://peterkuo.github.io/ph-13th-separation/
+- **發布版號**：v001
+- **公關佇列**：已透過 `publish-app.mjs ph-13th-separation --sync --queue` 投遞至 `webApps` 待合批收錄。
