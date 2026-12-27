@@ -1,15 +1,15 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-region="PH">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="author" content="TaiOne">
   <meta name="theme-color" content="#f5f3ec">
-  <meta name="description" content="ph-13th-separation — a simple offline counter for phones, tablets and desktops.">
+  <meta name="description" content="Philippines mandatory 13th Month Pay (PD 851, PHP 90k tax-exempt cap) and Labor Code Separation Pay (Art. 298-299, 0.5 vs 1 month/yr, >=6m rounded up) calculator. Offline &amp; private.">
   <meta property="og:type" content="website">
-  <meta property="og:title" content="ph-13th-separation">
-  <meta property="og:description" content="ph-13th-separation — a simple offline counter for phones, tablets and desktops.">
-  <title>ph-13th-separation</title>
+  <meta property="og:title" content="PH 13th Month &amp; Separation">
+  <meta property="og:description" content="Compute Philippine 13th Month Pay (PHP 90,000 TRAIN tax-exempt ceiling) and Labor Code Separation Pay (0.5 vs 1.0 mo/yr, >=6m rounded up) offline.">
+  <title>PH 13th Month &amp; Separation</title>
   <!-- web:head -->
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" href="./icons/app-192.png">
@@ -17,6 +17,7 @@
   <link rel="stylesheet" href="./style.css">
   <script defer src="./version.js"></script>
   <script defer src="./locales.js"></script>
+  <script defer src="./calc.js"></script>
   <script defer src="./app.js"></script>
   <script defer src="./site.js"></script>
   <script defer src="./download.js"></script>
@@ -24,29 +25,371 @@
   <!-- /web:head -->
 </head>
 <body>
-  <main>
-    <header>
-      <strong dir="ltr">ph-13th-separation</strong>
-      <small id="version" dir="ltr"></small>
-      <button id="help" aria-label="Help" aria-haspopup="dialog">?</button>
+  <main data-region="PH">
+    <header class="app-header">
+      <div class="brand">
+        <div class="title-row">
+          <strong data-text="appTitle">PH 13th Month &amp; Separation</strong>
+          <span class="region-pill" data-text="regionBadge" dir="ltr">PH</span>
+        </div>
+        <span class="meta-ver" dir="ltr">
+          <small id="version">v001</small>
+          <small>· Beta</small>
+          <small class="byline">by TaiOne</small>
+        </span>
+      </div>
+      <button id="help" type="button" aria-label="Help &amp; PH Rules" aria-haspopup="dialog">?</button>
     </header>
-    <output id="value" dir="ltr">0</output>
-    <section dir="ltr">
-      <button id="subtract" aria-label="−1">−</button>
-      <button id="add" aria-label="+1">+</button>
-    </section>
-    <button id="reset" data-text="clear">Clear</button>
+
+    <div id="lawReviewBanner" class="review-banner" role="status" hidden>
+      <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16.5h.01"/></svg>
+      <span id="lawReviewText"></span>
+    </div>
+
+    <nav class="tabs" role="tablist" aria-label="Views">
+      <button id="tabCalc" type="button" role="tab" aria-selected="true" aria-controls="panelCalc" data-text="tabCalc">Calculate</button>
+      <button id="tabBreakdown" type="button" role="tab" aria-selected="false" aria-controls="panelResult" data-text="tabBreakdown">Breakdown</button>
+      <button id="tabRules" type="button" role="tab" aria-selected="false" aria-controls="panelRules" data-text="tabRules">PH Rules</button>
+    </nav>
+
+    <div class="workspace">
+      <section id="panelCalc" class="panel is-active" aria-labelledby="tabCalc">
+        <button id="mobileLiveStrip" type="button" class="live-strip">
+          <span class="live-strip-top">
+            <span data-text="liveStripLabel">Est. Total Payout</span>
+            <strong id="mobileStripTotal" class="num" dir="ltr">&#x20B1;0.00</strong>
+          </span>
+          <span id="mobileStripSub" class="live-strip-sub num" dir="ltr">13th &#x20B1;0.00 · Sep &#x20B1;0.00 · View Breakdown →</span>
+        </button>
+
+        <div class="card input-card">
+          <div class="card-head">
+            <h1 class="card-title" data-text="inputCardTitle">Pay &amp; Service Inputs</h1>
+            <div class="quick-actions">
+              <button id="sampleBtn" type="button" class="btn-ghost" data-text="loadSample">Sample</button>
+              <button id="clearBtn" type="button" class="btn-ghost-danger" data-text="clear">Clear</button>
+            </div>
+          </div>
+
+          <div class="field-group">
+            <span class="field-label" data-text="modeLabel">Computation scope</span>
+            <div class="seg-row" role="group" aria-label="Computation scope">
+              <button type="button" class="seg-btn" data-mode="both" aria-pressed="true" data-text="modeBoth">13th + Separation</button>
+              <button type="button" class="seg-btn" data-mode="13th" aria-pressed="false" data-text="mode13th">13th Month Only</button>
+              <button type="button" class="seg-btn" data-mode="separation" aria-pressed="false" data-text="modeSep">Separation Only</button>
+            </div>
+          </div>
+
+          <div class="field-group">
+            <label for="monthlySalary" class="field-label" data-text="salaryLabel">Monthly Basic Salary (PHP)</label>
+            <div class="money-input-wrap">
+              <span class="currency-prefix" aria-hidden="true">&#x20B1;</span>
+              <input id="monthlySalary" type="text" inputmode="decimal" size="1" autocomplete="off" placeholder="45,000.00" dir="ltr" value="45000">
+            </div>
+            <div class="preset-row" role="group" aria-label="Quick salary presets">
+              <button type="button" class="preset-btn" data-preset="18000" dir="ltr">&#x20B1;18k</button>
+              <button type="button" class="preset-btn" data-preset="25000" dir="ltr">&#x20B1;25k</button>
+              <button type="button" class="preset-btn" data-preset="45000" dir="ltr">&#x20B1;45k</button>
+              <button type="button" class="preset-btn" data-preset="80000" dir="ltr">&#x20B1;80k</button>
+              <button type="button" class="preset-btn" data-preset="120000" dir="ltr">&#x20B1;120k</button>
+            </div>
+          </div>
+
+          <div id="causeGroup" class="field-group">
+            <span class="field-label" data-text="causeLabel">Authorized Cause (Labor Code Art. 298–299)</span>
+            <div class="cause-row" role="group" aria-label="Authorized Cause">
+              <button type="button" class="cause-btn" data-cause="redundancy" aria-pressed="true">
+                <strong data-text="causeRedundancy">1.0 mo / yr</strong>
+                <small data-text="causeRedundancySub">Redundancy · Labor-Saving</small>
+              </button>
+              <button type="button" class="cause-btn" data-cause="retrenchment" aria-pressed="false">
+                <strong data-text="causeRetrenchment">0.5 mo / yr</strong>
+                <small data-text="causeRetrenchmentSub">Retrenchment · Closure · Disease</small>
+              </button>
+            </div>
+          </div>
+
+          <div class="field-group">
+            <div class="label-split">
+              <span class="field-label" data-text="tenureModeLabel">Service tenure input</span>
+              <div class="mini-seg" role="group" aria-label="Service tenure input">
+                <button type="button" class="mini-seg-btn" data-tenure="dates" aria-pressed="true" data-text="tenureDates">Exact Dates</button>
+                <button type="button" class="mini-seg-btn" data-tenure="manual" aria-pressed="false" data-text="tenureManual">Years &amp; Months</button>
+              </div>
+            </div>
+
+            <div id="datesBox" class="date-grid">
+              <label class="field-group compact-field">
+                <span class="sub-label" data-text="startDateLabel">Hire Date</span>
+                <input id="startDate" type="date" size="1" value="2021-01-15" dir="ltr">
+              </label>
+              <label class="field-group compact-field">
+                <span class="sub-label" data-text="endDateLabel">Last Working Day</span>
+                <input id="endDate" type="date" size="1" value="2026-08-31" dir="ltr">
+              </label>
+            </div>
+
+            <div id="manualBox" class="manual-grid" hidden>
+              <label class="field-group compact-field">
+                <span class="sub-label" data-text="manualYearsLabel">Full Years</span>
+                <input id="manualYears" type="number" inputmode="numeric" size="1" min="0" max="60" step="1" value="5" dir="ltr">
+              </label>
+              <label class="field-group compact-field">
+                <span class="sub-label" data-text="manualMonthsLabel">Extra Months (0–11)</span>
+                <input id="manualMonths" type="number" inputmode="numeric" size="1" min="0" max="11" step="1" value="7" dir="ltr">
+              </label>
+              <label id="manual13thWrap" class="field-group compact-field">
+                <span class="sub-label" data-text="manual13thMonthsLabel">Year Months for 13th-Mo</span>
+                <input id="manual13thMonths" type="number" inputmode="decimal" size="1" min="0" max="12" step="0.5" value="8" dir="ltr">
+              </label>
+            </div>
+
+            <div id="tenureReadout" class="tenure-pill num" dir="ltr"></div>
+          </div>
+
+          <details id="exceptionsDetails" class="exceptions-box">
+            <summary data-text="exceptionsSummary">Bonuses, LWOP &amp; Art. 298 Exceptions</summary>
+            <div class="exceptions-grid">
+              <label id="otherBonusesWrap" class="field-group">
+                <span class="field-label" data-text="otherBonusesLabel">Other 13th-Mo / Annual Bonuses (PHP/yr)</span>
+                <div class="money-input-wrap">
+                  <span class="currency-prefix" aria-hidden="true">&#x20B1;</span>
+                  <input id="otherBonuses" type="text" inputmode="decimal" size="1" autocomplete="off" placeholder="0.00" dir="ltr" value="0">
+                </div>
+                <small class="hint-text" data-text="otherBonusesHint">Shares the PHP 90,000/yr TRAIN tax-exempt ceiling with 13th-month pay.</small>
+              </label>
+
+              <label id="lwopWrap" class="field-group">
+                <span class="field-label" data-text="lwopLabel">Unpaid Leave / LWOP Basic Deduction (PHP)</span>
+                <div class="money-input-wrap">
+                  <span class="currency-prefix" aria-hidden="true">&#x20B1;</span>
+                  <input id="lwopDeduction" type="text" inputmode="decimal" size="1" autocomplete="off" placeholder="0.00" dir="ltr" value="0">
+                </div>
+              </label>
+
+              <label id="sepAllowanceWrap" class="field-group">
+                <span class="field-label" data-text="sepAllowLabel">Integrated Allowances for Separation Base (PHP/mo)</span>
+                <div class="money-input-wrap">
+                  <span class="currency-prefix" aria-hidden="true">&#x20B1;</span>
+                  <input id="sepAllowance" type="text" inputmode="decimal" size="1" autocomplete="off" placeholder="0.00" dir="ltr" value="0">
+                </div>
+                <small class="hint-text" data-text="sepAllowHint">Fixed allowances integrated into final rate (separation pay only; excluded from PD 851 13th month).</small>
+              </label>
+
+              <label id="seriousLossesWrap" class="check-row">
+                <input id="seriousLossesToggle" type="checkbox">
+                <span data-text="seriousLossesLabel">Closure due to serious business losses (Art. 298 — &#x20B1;0 separation pay)</span>
+              </label>
+            </div>
+          </details>
+        </div>
+
+        <div class="card sched-inline-card">
+          <div class="sched-inline-head">
+            <strong data-text="rulesTitle">Philippine Statutory Reference</strong>
+          </div>
+          <ul class="mini-rules">
+            <li><span>13th Month (PD 851):</span> Total Basic Earned &divide; 12 (&ge; 1 mo service); <strong>&#x20B1;90,000/yr</strong> tax-exempt cap (RA 10963).</li>
+            <li><span>Separation (Art. 298–299):</span> <strong>1.0 mo/yr</strong> (Redundancy / Labor-Saving) vs <strong>0.5 mo/yr</strong> (Retrenchment / Closure / Disease).</li>
+            <li><span>Rounding &amp; Tax:</span> Fraction <strong>&ge; 6 mos</strong> rounds up +1 yr; <strong>1-mo minimum floor</strong>; <strong>100% tax-exempt</strong> (NIRC Sec. 32(B)(6)(b)).</li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="panelResult" class="panel right-col" aria-labelledby="tabBreakdown">
+        <article class="card hero-card" aria-live="polite">
+          <div class="hero-top">
+            <span id="heroTotalLabel" class="hero-label" data-text="heroTotalLabel">Total Estimated Payout</span>
+            <span id="heroStatusPill" class="status-pill num" dir="ltr">100% Tax-Exempt</span>
+          </div>
+          <div class="hero-value-row">
+            <output id="heroTotalOutput" class="num" dir="ltr">&#x20B1;0.00</output>
+          </div>
+          <div class="hero-kpis">
+            <div id="kpi13thBox" class="kpi-box">
+              <span data-text="hero13thLabel">13th Month Pay (PD 851)</span>
+              <strong id="kpi13thVal" class="num" dir="ltr">&#x20B1;0.00</strong>
+              <small id="kpi13thSub" class="num" dir="ltr"></small>
+            </div>
+            <div id="kpiSepBox" class="kpi-box">
+              <span data-text="heroSepLabel">Separation Pay (Art. 298–299)</span>
+              <strong id="kpiSepVal" class="num" dir="ltr">&#x20B1;0.00</strong>
+              <small id="kpiSepSub" class="num" dir="ltr"></small>
+            </div>
+          </div>
+        </article>
+
+        <article class="card breakdown-card">
+          <div class="sheet-head">
+            <div>
+              <h2 class="card-title" data-text="sheetTitle">Computation Sheet</h2>
+              <small class="print-only-sub">Philippines PD 851 &amp; Labor Code Arts. 298–299 · RA 10963 Tax Schedule</small>
+            </div>
+            <div class="action-row">
+              <button id="copyBtn" type="button" class="btn-secondary">
+                <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>
+                <span data-text="copySummary">Copy</span>
+              </button>
+              <button id="csvBtn" type="button" class="btn-secondary">
+                <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0-4-4m4 4 4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>
+                <span data-text="exportCsv">CSV</span>
+              </button>
+              <button id="printBtn" type="button" class="btn-primary">
+                <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9V3h12v6M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="7"/></svg>
+                <span data-text="printSheet">Print A4</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="table-scroll">
+            <table class="slip-table">
+              <thead>
+                <tr>
+                  <th data-text="colItem">Benefit / Tax Component</th>
+                  <th data-text="colBasis">Statutory Basis</th>
+                  <th class="num" data-text="colAmount">Amount (PHP)</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr id="trBasicEarned">
+                  <td data-text="rowBasicEarned">Calendar-Year Basic Salary Earned</td>
+                  <td id="bBasicEarned" class="basis-cell num" dir="ltr">8.00 mos</td>
+                  <td id="vBasicEarned" class="num" dir="ltr">&#x20B1;0.00</td>
+                </tr>
+                <tr id="trLwop" hidden>
+                  <td data-text="rowLwop">Less: Unpaid Leave / LWOP</td>
+                  <td class="basis-cell">PD 851 Basic Only</td>
+                  <td id="vLwop" class="num ded" dir="ltr">-&#x20B1;0.00</td>
+                </tr>
+                <tr id="tr13thPay" class="row-subtotal">
+                  <td data-text="row13thPay">13th Month Pay (Earned &divide; 12)</td>
+                  <td id="b13thPay" class="basis-cell">PD 851</td>
+                  <td id="v13thPay" class="num" dir="ltr">&#x20B1;0.00</td>
+                </tr>
+                <tr id="trOtherBonus" hidden>
+                  <td data-text="rowOtherBonus">Other Annual Bonuses</td>
+                  <td class="basis-cell">RA 10963 Pool</td>
+                  <td id="vOtherBonus" class="num" dir="ltr">&#x20B1;0.00</td>
+                </tr>
+                <tr id="tr13thExempt">
+                  <td data-text="row13thExempt">Tax-Exempt Portion (&le; &#x20B1;90,000 cap)</td>
+                  <td id="b13thExempt" class="basis-cell num" dir="ltr">RA 10963</td>
+                  <td id="v13thExempt" class="num ok" dir="ltr">&#x20B1;0.00</td>
+                </tr>
+                <tr id="tr13thTaxable">
+                  <td data-text="row13thTaxable">Taxable Excess (&gt; &#x20B1;90,000 cap)</td>
+                  <td id="b13thTaxable" class="basis-cell">TRAIN Income Tax</td>
+                  <td id="v13thTaxable" class="num" dir="ltr">&#x20B1;0.00</td>
+                </tr>
+
+                <tr id="trSepBase">
+                  <td data-text="rowSepBase">Separation Pay Base Rate / mo</td>
+                  <td id="bSepBase" class="basis-cell">Basic + Integrated</td>
+                  <td id="vSepBase" class="num" dir="ltr">&#x20B1;0.00</td>
+                </tr>
+                <tr id="trSepYears">
+                  <td data-text="rowSepYears">Credited Service Years</td>
+                  <td id="bSepYears" class="basis-cell num" dir="ltr">&ge; 6m rounded up</td>
+                  <td id="vSepYears" class="num" dir="ltr">0 yrs</td>
+                </tr>
+                <tr id="trSepPay" class="row-subtotal">
+                  <td data-text="rowSepPay">Statutory Separation Pay</td>
+                  <td id="bSepPay" class="basis-cell num" dir="ltr">NIRC 100% Exempt</td>
+                  <td id="vSepPay" class="num ok" dir="ltr">&#x20B1;0.00</td>
+                </tr>
+
+                <tr id="trTotalExempt">
+                  <td data-text="rowTotalExempt">Total Tax-Exempt Payout</td>
+                  <td class="basis-cell">NIRC Sec. 32(B)</td>
+                  <td id="vTotalExempt" class="num ok" dir="ltr">&#x20B1;0.00</td>
+                </tr>
+                <tr id="trTotalTaxable">
+                  <td data-text="rowTotalTaxable">Subject to Income Tax (Bonus &gt; 90k)</td>
+                  <td class="basis-cell">TRAIN Graduated</td>
+                  <td id="vTotalTaxable" class="num" dir="ltr">&#x20B1;0.00</td>
+                </tr>
+                <tr class="row-net">
+                  <td data-text="rowTotalPayout">Total Estimated Payout</td>
+                  <td id="bTotalPayout" class="basis-cell">Gross Combined</td>
+                  <td id="vTotalPayout" class="num" dir="ltr">&#x20B1;0.00</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="meta-footnotes num">
+            <p id="footCeilingNote" class="foot-item"></p>
+            <p id="footLegalNote" class="foot-item"></p>
+          </div>
+        </article>
+
+        <p class="disclaimer" data-text="disclaimerText"></p>
+      </section>
+
+      <section id="panelRules" class="panel mobile-only-panel" aria-labelledby="tabRules">
+        <div class="card">
+          <h2 class="card-title" data-text="rulesTitle">Philippine Statutory Reference</h2>
+          <table class="ref-table">
+            <thead>
+              <tr><th>Benefit / Rule</th><th>Statutory Standard</th></tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>13th Month Pay (PD 851)</strong></td>
+                <td>Total Basic Salary Earned in calendar year &divide; 12; requires &ge; 1 month of service. Due on or before Dec 24 (or with Final Pay).</td>
+              </tr>
+              <tr>
+                <td><strong>&#x20B1;90,000 Tax Cap (RA 10963)</strong></td>
+                <td>Combined 13th Month Pay and Other Benefits up to <strong>&#x20B1;90,000/yr</strong> are tax-exempt; excess is taxable compensation.</td>
+              </tr>
+              <tr>
+                <td><strong>1.0 Month / Year (Art. 298)</strong></td>
+                <td>Installation of labor-saving devices or redundancy: <strong>1 month pay per year</strong> of service (or 1 month pay, whichever is higher).</td>
+              </tr>
+              <tr>
+                <td><strong>0.5 Month / Year (Arts. 298–299)</strong></td>
+                <td>Retrenchment to prevent losses, non-loss closure, or incurable disease: <strong>0.5 month pay per year</strong> (or 1 month pay, whichever is higher).</td>
+              </tr>
+              <tr>
+                <td><strong>&ge; 6 Months Rounding</strong></td>
+                <td>A fraction of <strong>at least 6 months</strong> is considered <strong>1 whole year</strong> (e.g., 5 yrs 6 mos = 6 credited years).</td>
+              </tr>
+              <tr>
+                <td><strong>Serious Losses (Art. 298)</strong></td>
+                <td>Closure due to proven serious business losses carries no statutory separation pay (&#x20B1;0).</td>
+              </tr>
+              <tr>
+                <td><strong>Separation Tax Exemption</strong></td>
+                <td>Separation pay for any cause beyond the employee&rsquo;s control is <strong>100% Income Tax-Exempt</strong> under NIRC Sec. 32(B)(6)(b).</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="disclaimer" data-text="disclaimerText"></p>
+      </section>
+    </div>
   </main>
+
   <dialog aria-labelledby="guide">
-    <form method="dialog">
-      <h2 id="guide" data-text="help">Help</h2>
+    <form method="dialog" class="dialog-head">
+      <h2 id="guide" data-text="help">Help &amp; PH Rules</h2>
       <button id="close" aria-label="Close">×</button>
     </form>
-    <div class="lang-row">
+
+    <div class="lang-row" hidden>
       <label for="language" data-text="language">Language</label>
       <select id="language" aria-label="Language"></select>
     </div>
-    <button id="share" type="button" data-text="share">Share</button>
+
+    <button id="share" type="button" data-text="share">Share tool</button>
+
+    <div class="guide-body">
+      <p data-text="guideIntro"></p>
+      <p data-text="guidePrivacy"></p>
+      <p class="disclaimer" data-text="disclaimerText"></p>
+      <p class="law-meta-text" id="dialogLawMeta"></p>
+    </div>
+
     <!-- web:install -->
     <button id="update" type="button" data-text="checkUpdate" hidden>Check for updates and install</button>
     <p data-text="browserUpdates"></p>
@@ -68,15 +411,20 @@
     <h3>Android</h3>
     <p data-text="installAndroid"></p>
     <!-- /web:install -->
+
     <footer>
       <p data-text="author"></p>
       <div class="footer-links">
         <a id="moreApps" href="https://peterkuo.github.io/webApps/" target="_blank" rel="noopener noreferrer" data-text="moreApps">More apps by TaiOne ↗</a>
-        <a id="feedback" href="https://peterkuo.github.io/webApps/feedback/?app=ph-13th-separation&amp;lang=en" target="_blank" rel="noopener noreferrer" data-text="feedback">Report issue / suggestion / wish</a>
+        <a id="feedback" href="https://peterkuo.github.io/webApps/feedback/?app=ph-13th-separation&amp;v=v001&amp;lang=en" target="_blank" rel="noopener noreferrer" data-text="feedback">Report issue / suggestion / wish</a>
         <a href="./LICENSE" dir="ltr">© 2026 TaiOne · MIT License</a>
       </div>
     </footer>
   </dialog>
-  <div id="toast" popover="manual" role="status" aria-live="polite"></div>
+
+  <div id="toast" popover="manual" role="status" aria-live="polite">
+    <span id="toastText"></span>
+    <button id="toastUndo" type="button" class="toast-undo" hidden data-text="undo">Undo</button>
+  </div>
 </body>
 </html>

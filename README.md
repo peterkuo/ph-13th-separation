@@ -1,6 +1,21 @@
-# ph-13th-separation
+# PH 13th Month & Separation
 
-A starter counter for iPhone, iPad, Android phones and tablets, and desktop browsers. Press + or − to count. Clear resets the value. The count is kept in memory.
+Offline calculator for Philippine mandatory **13th Month Pay** (PD 851 & RA 10963 TRAIN Law ₱90,000 tax-exempt ceiling) and **Labor Code Statutory Separation Pay** (Articles 298–299: 1.0 vs 0.5 month per year of service, ≥ 6 months rounded up to 1 whole year, 1-month minimum floor, and NIRC Sec. 32(B)(6)(b) 100% tax exemption for involuntary causes).
+
+- **Region Scope**: Philippines (`PH`, `data-region="PH"`) · **2025–2026 Statutory Schedule**
+- **Directory**: [TaiOne Web Apps](https://peterkuo.github.io/webApps/)
+
+## Core Rules Covered
+
+- **13th Month Pay (PD 851)**: Total basic salary earned in the calendar year ÷ 12 (requires ≥ 1 month of service), excluding overtime/non-integrated allowances, with optional LWOP deduction.
+- **₱90,000 Tax-Exempt Ceiling (RA 10963)**: Combined 13th Month Pay and other annual bonuses up to ₱90,000.00/yr are exempt from income tax; any excess is flagged as taxable compensation.
+- **Separation Pay (Labor Code Arts. 298–299)**:
+  - **1.0 month / year of service** (or 1 month pay, whichever is higher): Redundancy or installation of labor-saving devices.
+  - **0.5 month / year of service** (or 1 month pay, whichever is higher): Retrenchment to prevent losses, non-loss closure, or incurable disease.
+  - **Rounding Rule**: A fraction of **at least 6 months** is counted as **1 whole year**.
+  - **Serious Business Losses (Art. 298)**: Optional toggle for closure due to proven serious business losses (₱0 statutory obligation).
+  - **Tax Exemption (NIRC Sec. 32(B)(6)(b))**: Separation benefits due to any cause beyond the employee's control are 100% income tax-exempt.
+- **Offline, Private & Printable**: Zero external runtime CDN dependencies, zero uploads, integer centavo arithmetic, `Date.UTC()` calendar math, UTF-8 BOM CSV export with formula-injection protection, and clean A4 print layout.
 
 ## Page views
 
@@ -8,35 +23,17 @@ On the official site, [GoatCounter](https://www.goatcounter.com/help/privacy) co
 
 ## Updates and offline use
 
-Browser tabs check for a new release each time you open or reload the page. An installed app keeps a separate copy. Use **? → Check for updates and install** in the installed app to upgrade it. If you have work in progress, reopen the app after finishing. Both modes can use their last complete copy offline. Clearing site data can remove cached versions.
-
-To keep a version, download its offline HTML before updating. The saved file stays on that version even when connected to the internet. Keep the old file and download a new copy after updating the website.
-
-With the page focused, use Ctrl+S, ⌘S or **? → Download offline HTML**. Open the saved file in a browser with JavaScript enabled. Download it again for updates.
-
-For iPhone and iPad, use Safari’s Share menu and Add to Home Screen. For Android phones and tablets, open Chrome’s menu and choose Install or Add to Home screen. Launch once online to cache the app.
-
-Automatic uses the browser’s primary language or English if unsupported. Choose from 18 languages. Only the language preference is saved locally.
-
-## Version history
-
-Open Help (?) and expand **Version history** while online. The three most recent older releases appear first. Choose **Open** to try a fixed version in a separate tab or **Download** to keep its standalone HTML. Each release has separate preferences. Your current tab and installed version stay in place.
-
-On an authorized release, `node tools/publish.mjs` archives the previous published build and keeps the preview number. Verify the previous deployment first. To backfill a reviewed release, run `node tools/history.mjs <full-commit-id>` with its confirmed Git ID on the history of `origin/main`. Check the resulting `history/index.json`, matching HTML, license and isolated storage. Exclude unsafe versions in `tools/blocked-versions.json` and remove their files and index entries.
+Browser tabs check for a new release each time you open or reload the page. An installed app keeps a separate copy. Use **? → Check for updates and install** in the installed app to upgrade it. Both modes work offline and can export a standalone `offline.html` snapshot via Ctrl+S, ⌘S, or **? → Download offline HTML**.
 
 ## Development
 
-Use Node.js 22.15+ or 24+ and Git. Run from the project root.
+Use Node.js 22.15+ or 24+ and Git. Run from the project root:
 
 ```sh
 node tools/prepare-preview.mjs
 node --test tools/verify.mjs
 node tools/preview.mjs
 ```
-
-Check that origin/main reflects the last push. The first preview uses v001. Changes after a release use its next number. Starting the preview server also prepares the version and offline build. Repeat the preparation command after edits to regenerate the download without advancing the number. An unchanged published checkout keeps its original version.
-
-Open [the preview](http://127.0.0.1:4173/). A different port can be passed as the last argument. After release authorization, use `node tools/publish.mjs` on clean main with the confirmed origin. Fill all 18 localized display names in `tools/directory-names.json` before publishing. Both Chinese entries need Chinese text. The initial test skips an entirely blank map. The publisher always checks the names before archiving or pushing and verifies the preview number against the remote. The publisher uses the sibling webapp-kit and webApps checkouts and authenticated GitHub CLI to verify the public deployment and update the shared directory. Retry the same command after fixing a failed sync. Check the live UI separately.
 
 ## Author and license
 

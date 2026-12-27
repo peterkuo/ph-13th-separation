@@ -9,6 +9,7 @@ import { isAllowedPreviewFile } from './preview.mjs';
 import { validateDirectoryNames } from './directory-names.mjs';
 
 const { messages, detectLanguage } = createRequire(import.meta.url)('../locales.js');
+const calc = createRequire(import.meta.url)('../calc.js');
 const read = file => readFileSync(file,'utf8').replaceAll('\r\n','\n');
 
 test('manual update instructions require a visible update control', () => {
@@ -19,17 +20,143 @@ test('manual update instructions require a visible update control', () => {
   assert.doesNotMatch(read('offline.html'), /data-text="(?:updates|browserUpdates|downloadHelp)"/);
 });
 
-test('18 languages, complete labels and primary language fallback', () => {
-  assert.equal(Object.keys(messages).length,18);
+test('(A) PH region-locked UI supports en with safe fallback and hides #language (R127)', () => {
+  assert.deepEqual(Object.keys(messages), ['en']);
   for (const [lang, t] of Object.entries(messages)) {
-    assert.equal(detectLanguage([lang]),lang);
-    for (const field of Object.keys(messages.en)) assert.ok(t[field]?.trim(),lang+' '+field);
-    for (const [,field] of read('index.html').matchAll(/data-text="([^"]+)"/g)) assert.ok(t[field],field);
+    assert.equal(detectLanguage([lang]), lang);
+    for (const field of Object.keys(messages.en)) assert.ok(t[field]?.trim(), lang + ' ' + field);
+    for (const [, field] of read('index.html').matchAll(/data-text="([^"]+)"/g)) assert.ok(t[field], field);
   }
-  assert.equal(detectLanguage(['pl-PL','pt-BR']),'en');
-  assert.equal(detectLanguage(['zh-Hant-CN']),'zh-TW');
-  assert.equal(detectLanguage(['zh-Hans-HK']),'zh-CN');
-  assert.equal(detectLanguage([], 'fr-CA'),'fr');
+  assert.equal(detectLanguage(['tl-PH', 'en-US']), 'en');
+  assert.equal(detectLanguage(['zh-TW']), 'en');
+  assert.equal(detectLanguage([], 'fil'), 'en');
+  const html = read('index.html');
+  assert.match(html, /data-region="PH"/);
+  assert.doesNotMatch(html.match(/<header\b[\s\S]*?<\/header>/i)?.[0] || '', /id="language"/);
+  assert.match(html, /class="lang-row"[^>]*\bhidden\b/);
+});
+
+test('PH 13th Month Pay (PHP 90k cap) & Separation Pay (0.5 vs 1.0 mo/yr, >=6m rounded up) and LAW_META', () => {
+  assert.equal(calc.LAW_META.region, 'PH');
+  assert.equal(calc.LAW_META.taxYear, '2025-2026');
+  assert.ok(calc.LAW_META.effectiveFrom && calc.LAW_META.reviewDue && calc.LAW_META.authority && calc.LAW_META.officialUrl);
+  assert.equal(calc.isLawReviewDue(new Date(Date.UTC(2026, 11, 27))), false);
+  assert.equal(calc.isLawReviewDue(new Date(Date.UTC(2027, 0, 2))), true);
+
+  // Zero salary boundary
+  const zero = calc.evaluateBenefits({ monthlyBasicCents: 0, startDate: '2021-01-15', endDate: '2026-08-31' });
+  assert.equal(zero.thirteenth.gross13thCents, 0);
+  assert.equal(zero.separation.payoutCents, 0);
+  assert.equal(zero.totals.grossPayoutCents, 0);
+
+  // Full calendar year 13th month exact conservation (12/12 = 1 month)
+  const fullYear = calc.evaluateBenefits({
+    mode: '13th',
+    tenureMode: 'dates',
+    monthlyBasicCents: 3_000_000, // PHP 30,000
+    startDate: '2026-01-01',
+    endDate: '2026-12-31'
+  });
+  assert.equal(fullYear.thirteenth.gross13thCents, 3_000_000);
+  assert.equal(fullYear.thirteenth.exemptCents, 3_000_000);
+  assert.equal(fullYear.thirteenth.taxableExcessCents, 0);
+
+  // Below 1 month PD 851 threshold -> PHP 0
+  const shortStay = calc.evaluateBenefits({
+    mode: '13th',
+    tenureMode: 'dates',
+    monthlyBasicCents: 3_000_000,
+    startDate: '2026-05-01',
+    endDate: '2026-05-20'
+  });
+  assert.equal(shortStay.tenure.eligible13th, false);
+  assert.equal(shortStay.thirteenth.gross13thCents, 0);
+
+  // Default sample: PHP 45,000/mo, 2021-01-15 to 2026-08-31 (5y 7m 17d -> 6 credited yrs, 8 mos in 2026)
+  const sample = calc.evaluateBenefits({
+    mode: 'both',
+    cause: 'redundancy',
+    tenureMode: 'dates',
+    monthlyBasicCents: 4_500_000,
+    startDate: '2021-01-15',
+    endDate: '2026-08-31'
+  });
+  assert.equal(sample.tenure.years, 5);
+  assert.equal(sample.tenure.months, 7);
+  assert.equal(sample.tenure.creditedYears, 6);
+  assert.equal(sample.tenure.roundedUp, true);
+  assert.equal(sample.thirteenth.gross13thCents, 3_000_000); // 45,000 * 8 / 12 = 30,000
+  assert.equal(sample.separation.payoutCents, 27_000_000);   // 45,000 * 6 * 1.0 = 270,000
+  assert.equal(sample.totals.grossPayoutCents, 30_000_000);
+  assert.equal(sample.totals.taxExemptCents, 30_000_000);
+  assert.equal(sample.totals.taxExemptCents + sample.totals.taxableExcessCents, sample.totals.grossPayoutCents);
+
+  // Exact < 6m vs >= 6m boundary + leap-day anniversary
+  const under6m = calc.computeCalendarTenure('2021-01-15', '2026-07-13'); // 5y 5m 29d
+  assert.equal(under6m.creditedYears, 5);
+  assert.equal(under6m.roundedUp, false);
+  const exact6m = calc.computeCalendarTenure('2021-01-15', '2026-07-14'); // 5y 6m 0d
+  assert.equal(exact6m.creditedYears, 6);
+  assert.equal(exact6m.roundedUp, true);
+  const leapAnniv = calc.computeCalendarTenure('2020-02-29', '2025-02-28');
+  assert.equal(leapAnniv.years, 5);
+  assert.equal(leapAnniv.months, 0);
+  assert.equal(leapAnniv.days, 0);
+
+  // Retrenchment (0.5 mo/yr) + 1-month minimum floor for short service
+  const retrench = calc.evaluateBenefits({
+    mode: 'separation',
+    cause: 'retrenchment',
+    tenureMode: 'dates',
+    monthlyBasicCents: 4_000_000,
+    startDate: '2021-01-15',
+    endDate: '2026-08-31'
+  });
+  assert.equal(retrench.separation.payoutCents, 12_000_000); // 40,000 * 6 * 0.5 = 120,000
+
+  const shortFloor = calc.evaluateBenefits({
+    mode: 'separation',
+    cause: 'retrenchment',
+    tenureMode: 'dates',
+    monthlyBasicCents: 4_000_000,
+    startDate: '2026-01-01',
+    endDate: '2026-08-31'
+  });
+  assert.equal(shortFloor.tenure.creditedYears, 1);
+  assert.equal(shortFloor.separation.floorApplied, true);
+  assert.equal(shortFloor.separation.payoutCents, 4_000_000); // Floored to 1 month pay
+
+  // Serious business losses closure -> PHP 0
+  const lossClosure = calc.evaluateBenefits({
+    mode: 'separation',
+    cause: 'retrenchment',
+    monthlyBasicCents: 4_000_000,
+    seriousLosses: true
+  });
+  assert.equal(lossClosure.separation.payoutCents, 0);
+
+  // PHP 90,000 TRAIN 13th month & bonus cap + centavo conservation
+  const highExec = calc.evaluateBenefits({
+    mode: 'both',
+    cause: 'redundancy',
+    tenureMode: 'manual',
+    monthlyBasicCents: 12_000_000, // PHP 120,000/mo
+    manualYears: 5,
+    manualMonths: 0,
+    manual13thMonths: 12,
+    otherBonusesCents: 2_000_000 // PHP 20,000 bonus -> total 140,000 -> 90k exempt + 50k taxable
+  });
+  assert.equal(highExec.thirteenth.gross13thCents, 12_000_000);
+  assert.equal(highExec.thirteenth.exemptCents, 9_000_000);
+  assert.equal(highExec.thirteenth.taxableExcessCents, 5_000_000);
+  assert.equal(highExec.separation.payoutCents, 60_000_000); // 100% exempt
+  assert.equal(highExec.totals.taxExemptCents, 69_000_000);
+  assert.equal(highExec.totals.taxableExcessCents, 5_000_000);
+  assert.equal(highExec.totals.taxExemptCents + highExec.totals.taxableExcessCents, highExec.totals.grossPayoutCents);
+
+  // CSV formula injection defense (R190)
+  assert.equal(calc.sanitizeCsvCell('=SUM(A1:A2)'), "'=SUM(A1:A2)");
+  assert.equal(calc.sanitizeCsvCell('-500'), "'-500");
 });
 
 test('one portable file with same version and full license', () => {
@@ -39,7 +166,6 @@ test('one portable file with same version and full license', () => {
   const release = read('version.js').trim().match(/^const RELEASE = '(v(?:\d{3}|[1-9]\d{3,}))';$/)?.[1];
   assert.ok(release, 'Unrecognized version.js');
   assert.ok(html.includes(read('version.js').trim()));
-  // Tag-aware HTML attribute check (R136/R147): ignores JS comments, strings, variable names (src) & Blob a.href = url.
   const homeUrlRe = /^https:\/\/peterkuo\.github\.io\/webApps\/?$/;
   const feedbackUrlRe = /^https:\/\/peterkuo\.github\.io\/webApps\/feedback\/\?/;
   const staticHtml = html
@@ -60,7 +186,7 @@ test('one portable file with same version and full license', () => {
   assert.doesNotMatch(staticHtml, /google-site-verification/i);
   assert.doesNotMatch(html, /goatcounter/i);
   assert.match(html, /id="moreApps" href="https:\/\/peterkuo\.github\.io\/webApps\/" target="_blank" rel="noopener noreferrer"/);
-  assert.match(html, /id="feedback" href="https:\/\/peterkuo\.github\.io\/webApps\/feedback\/\?app=[^"&]+&amp;lang=en"/);
+  assert.match(html, /id="feedback" href="https:\/\/peterkuo\.github\.io\/webApps\/feedback\/\?app=[^"&]+&amp;(?:v=[^"&]+&amp;)?lang=en"/);
   const indexHtml = read('index.html');
   const fbVerMatch = /https:\/\/peterkuo\.github\.io\/webApps\/feedback\/\?[^"'<>]*?(?:\?|&amp;|&)v=(v\d{3,})/.exec(indexHtml);
   if (fbVerMatch) assert.equal(fbVerMatch[1], release, 'feedback ?v= must match version.js (R142)');
@@ -107,9 +233,7 @@ test('Help distinguishes browser and installed updates from fixed offline files'
     assert.ok(t.updates.includes(t.checkUpdate) && t.downloadHelp.includes('HTML'));
     assert.ok(t.updates && t.browserUpdates && t.updates !== t.browserUpdates && t.fixedVersion.includes('HTML'));
   }
-  assert.equal(messages['zh-TW'].checkUpdate,'檢查更新並安裝');
   assert.match(page, /<dialog\b(?:(?!<\/dialog>)[\s\S])*id="update"/);
-  assert.match(messages['zh-TW'].fixedVersion, /即使連網也不會自動更新/);
 });
 
 test('a download keeps the blank HTML for the displayed release', async () => {
@@ -200,13 +324,10 @@ test('reserve extra space below the top inset', () => {
   assert.match(css, /--top-gap:\s*[1-9]\d*px/);
 });
 
-test('localized public directory names', t => {
+test('localized public directory names cover all 18 languages', () => {
   const names = JSON.parse(read('tools/directory-names.json'));
-  assert.deepEqual(Object.keys(names).sort(), Object.keys(messages).sort());
-  if (Object.values(names).every(name => name === '')) {
-    return t.skip('Starter only. Fill all 18 names in tools/directory-names.json before publishing.');
-  }
-  validateDirectoryNames(names);
+  assert.equal(Object.keys(names).length, 18);
+  validateDirectoryNames(names, 'ph-13th-separation');
 });
 
 test('browser launches advance independently from installed windows, including offline retries',async()=>{
