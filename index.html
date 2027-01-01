@@ -17,6 +17,8 @@
   <link rel="stylesheet" href="./style.css">
   <script defer src="./version.js"></script>
   <script defer src="./locales.js"></script>
+  <script defer src="./calc-kit.js"></script>
+  <script defer src="./calc-descriptor.js"></script>
   <script defer src="./calc.js"></script>
   <script defer src="./app.js"></script>
   <script defer src="./site.js"></script>
@@ -59,7 +61,7 @@
             <span data-text="liveStripLabel">Est. Total Payout</span>
             <strong id="mobileStripTotal" class="num" dir="ltr">&#x20B1;0.00</strong>
           </span>
-          <span id="mobileStripSub" class="live-strip-sub num" dir="ltr">13th &#x20B1;0.00 · Sep &#x20B1;0.00 · View Breakdown →</span>
+          <span id="mobileStripSub" class="live-strip-sub num" dir="ltr">13th &#x20B1;0.00 · Separation &#x20B1;0.00 · View Breakdown →</span>
         </button>
 
         <div class="card input-card">
@@ -197,7 +199,12 @@
       </section>
 
       <section id="panelResult" class="panel right-col" aria-labelledby="tabBreakdown">
-        <article class="card hero-card" aria-live="polite">
+        <article id="retractionCard" class="card retraction-card" role="alert" hidden>
+          <strong class="retraction-title" data-text="retractionTitle">Calculation paused — fix highlighted input</strong>
+          <p id="retractionReason" class="retraction-desc"></p>
+        </article>
+
+        <article id="heroCard" class="card hero-card" aria-live="polite">
           <div class="hero-top">
             <span id="heroTotalLabel" class="hero-label" data-text="heroTotalLabel">Total Estimated Payout</span>
             <span id="heroStatusPill" class="status-pill num" dir="ltr">100% Tax-Exempt</span>
@@ -219,7 +226,7 @@
           </div>
         </article>
 
-        <article class="card breakdown-card">
+        <article id="breakdownCard" class="card breakdown-card">
           <div class="sheet-head">
             <div>
               <h2 class="card-title" data-text="sheetTitle">Computation Sheet</h2>
@@ -416,7 +423,7 @@
       <p data-text="author"></p>
       <div class="footer-links">
         <a id="moreApps" href="https://peterkuo.github.io/webApps/" target="_blank" rel="noopener noreferrer" data-text="moreApps">More apps by TaiOne ↗</a>
-        <a id="feedback" href="https://peterkuo.github.io/webApps/feedback/?app=ph-13th-separation&amp;v=v001&amp;lang=en" target="_blank" rel="noopener noreferrer" data-text="feedback">Report issue / suggestion / wish</a>
+        <a id="feedback" href="https://peterkuo.github.io/webApps/feedback/?app=ph-13th-separation&amp;v=v002&amp;lang=en" target="_blank" rel="noopener noreferrer" data-text="feedback">Report issue / suggestion / wish</a>
         <a href="./LICENSE" dir="ltr">© 2026 TaiOne · MIT License</a>
       </div>
     </footer>

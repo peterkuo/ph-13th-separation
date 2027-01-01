@@ -30,6 +30,9 @@
   let undoSnapshot = null;
   let toastTimer = 0;
 
+  // Track invalid raw user drafts so invalid text stays visible while outputs retract safely.
+  const fieldErrors = new Map();
+
   function loadState() {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
@@ -101,6 +104,67 @@
     return cents % 100 === 0 ? String(cents / 100) : (cents / 100).toFixed(2);
   }
 
+  function setFieldError(inputId, message) {
+    if (message) fieldErrors.set(inputId, message);
+    else fieldErrors.delete(inputId);
+  }
+
+  function isFieldRelevant(inputId) {
+    const show13th = state.mode === 'both' || state.mode === '13th';
+    const showSep = state.mode === 'both' || state.mode === 'separation';
+    if (inputId === 'startDate' || inputId === 'endDate') return state.tenureMode === 'dates';
+    if (inputId === 'manualYears' || inputId === 'manualMonths') return state.tenureMode === 'manual';
+    if (inputId === 'manual13thMonths') return state.tenureMode === 'manual' && show13th;
+    if (inputId === 'otherBonuses' || inputId === 'lwopDeduction') return show13th;
+    if (inputId === 'sepAllowance') return showSep;
+    return true;
+  }
+
+  function getActiveFieldError() {
+    for (const [inputId, msg] of fieldErrors.entries()) {
+      if (isFieldRelevant(inputId)) return { inputId, msg };
+    }
+    return null;
+  }
+
+  function syncFieldErrorDom() {
+    const managedIds = [
+      'monthlySalary', 'otherBonuses', 'lwopDeduction', 'sepAllowance',
+      'startDate', 'endDate', 'manualYears', 'manualMonths', 'manual13thMonths'
+    ];
+    for (const inputId of managedIds) {
+      const input = el(inputId);
+      if (!input) continue;
+      const errId = inputId + 'FieldError';
+      const existing = el(errId);
+      const msg = isFieldRelevant(inputId) ? fieldErrors.get(inputId) : null;
+      if (!msg) {
+        existing?.remove();
+        input.removeAttribute('aria-invalid');
+        input.removeAttribute('aria-errormessage');
+        continue;
+      }
+      input.setAttribute('aria-invalid', 'true');
+      input.setAttribute('aria-errormessage', errId);
+      const anchor = input.closest('.money-input-wrap') || input;
+      if (existing) {
+        existing.textContent = msg;
+      } else {
+        const note = document.createElement('small');
+        note.id = errId;
+        note.className = 'field-error';
+        note.setAttribute('role', 'alert');
+        note.textContent = msg;
+        anchor.insertAdjacentElement('afterend', note);
+      }
+    }
+  }
+
+  function clearAllFieldErrors() {
+    fieldErrors.clear();
+    syncFieldErrorDom();
+  }
+
   // Wire single-language [en] safely per R127 (hidden #language kept for contract safety)
   const language = el('language');
   let choice = matchLanguage(new URLSearchParams(location.search).get('lang'));
@@ -163,15 +227,15 @@
   }
 
   function syncInputsFromState() {
-    el('monthlySalary').value = formatInputPhp(state.monthlyBasicCents);
-    el('otherBonuses').value = formatInputPhp(state.otherBonusesCents);
-    el('lwopDeduction').value = formatInputPhp(state.lwopDeductionCents);
-    el('sepAllowance').value = formatInputPhp(state.sepAllowanceCents);
-    el('startDate').value = state.startDate;
-    el('endDate').value = state.endDate;
-    el('manualYears').value = String(state.manualYears);
-    el('manualMonths').value = String(state.manualMonths);
-    el('manual13thMonths').value = String(state.manual13thMonths);
+    if (!fieldErrors.has('monthlySalary')) el('monthlySalary').value = formatInputPhp(state.monthlyBasicCents);
+    if (!fieldErrors.has('otherBonuses')) el('otherBonuses').value = formatInputPhp(state.otherBonusesCents);
+    if (!fieldErrors.has('lwopDeduction')) el('lwopDeduction').value = formatInputPhp(state.lwopDeductionCents);
+    if (!fieldErrors.has('sepAllowance')) el('sepAllowance').value = formatInputPhp(state.sepAllowanceCents);
+    if (!fieldErrors.has('startDate')) el('startDate').value = state.startDate;
+    if (!fieldErrors.has('endDate')) el('endDate').value = state.endDate;
+    if (!fieldErrors.has('manualYears')) el('manualYears').value = String(state.manualYears);
+    if (!fieldErrors.has('manualMonths')) el('manualMonths').value = String(state.manualMonths);
+    if (!fieldErrors.has('manual13thMonths')) el('manual13thMonths').value = String(state.manual13thMonths);
     el('seriousLossesToggle').checked = state.seriousLosses;
 
     for (const btn of document.querySelectorAll('.seg-btn[data-mode]')) {
@@ -185,7 +249,7 @@
     }
     for (const btn of document.querySelectorAll('.preset-btn[data-preset]')) {
       const presetCents = Number(btn.dataset.preset) * 100;
-      btn.setAttribute('aria-pressed', String(state.monthlyBasicCents === presetCents));
+      btn.setAttribute('aria-pressed', String(!fieldErrors.has('monthlySalary') && state.monthlyBasicCents === presetCents));
     }
 
     const show13th = state.mode === 'both' || state.mode === '13th';
@@ -204,32 +268,73 @@
 
   let latestResult = null;
 
+  function renderRetracted(message) {
+    latestResult = null;
+    const readout = el('tenureReadout');
+    readout.classList.add('is-error');
+    readout.textContent = message;
+
+    el('retractionCard').hidden = false;
+    el('retractionReason').textContent = message;
+    el('heroCard').hidden = true;
+    el('breakdownCard').hidden = true;
+
+    const strip = el('mobileLiveStrip');
+    strip.classList.add('is-error');
+    el('mobileStripTotal').textContent = 'Pending';
+    el('mobileStripSub').textContent = `${message} →`;
+
+    for (const id of ['copyBtn', 'csvBtn', 'printBtn']) {
+      const btn = el(id);
+      if (btn) btn.disabled = true;
+    }
+  }
+
   function render() {
+    syncFieldErrorDom();
+    const activeErr = getActiveFieldError();
+    if (activeErr) {
+      renderRetracted(activeErr.msg);
+      return;
+    }
+
     const res = evaluateBenefits(state);
+    if (!res.actionsAllowed || !res.tenure.valid) {
+      const msg = res.errorField === 'endDate' || res.errorField === 'startDate'
+        ? 'Last working day must be on or after Hire Date.'
+        : 'Fix highlighted input before calculating.';
+      renderRetracted(msg);
+      return;
+    }
+
     latestResult = res;
+    el('retractionCard').hidden = true;
+    el('heroCard').hidden = false;
+    el('breakdownCard').hidden = false;
+    el('mobileLiveStrip').classList.remove('is-error');
+    for (const id of ['copyBtn', 'csvBtn', 'printBtn']) {
+      const btn = el(id);
+      if (btn) btn.disabled = false;
+    }
+
     const { tenure, thirteenth, separation, totals, causeSpec } = res;
 
     // Tenure readout pill
     const readout = el('tenureReadout');
-    if (!tenure.valid) {
-      readout.classList.add('is-error');
-      readout.textContent = 'Last working day must be on or after Hire Date.';
+    readout.classList.remove('is-error');
+    const roundTag = tenure.roundedUp ? `≥ 6m rounded up → ${tenure.creditedYears} yrs` : `< 6m → ${tenure.creditedYears} yrs`;
+    const ymd = state.tenureMode === 'dates'
+      ? `${tenure.years}y ${tenure.months}m ${tenure.days}d`
+      : `${tenure.years}y ${tenure.months}m`;
+    const proTag = `${tenure.yearMonthsEquivalent.toFixed(2)} mos${tenure.targetYear ? ` in ${tenure.targetYear}` : ''}`;
+    if (state.mode === '13th') {
+      readout.textContent = tenure.eligible13th
+        ? `13th-Month Service: ${proTag} (PD 851 eligible)`
+        : `13th-Month Service: ${proTag} (< 1 mo PD 851 minimum)`;
+    } else if (state.mode === 'separation') {
+      readout.textContent = `Tenure: ${ymd} (${roundTag})`;
     } else {
-      readout.classList.remove('is-error');
-      const roundTag = tenure.roundedUp ? `≥ 6m rounded up → ${tenure.creditedYears} yrs` : `< 6m → ${tenure.creditedYears} yrs`;
-      const ymd = state.tenureMode === 'dates'
-        ? `${tenure.years}y ${tenure.months}m ${tenure.days}d`
-        : `${tenure.years}y ${tenure.months}m`;
-      const proTag = `${tenure.yearMonthsEquivalent.toFixed(2)} mos${tenure.targetYear ? ` in ${tenure.targetYear}` : ''}`;
-      if (state.mode === '13th') {
-        readout.textContent = tenure.eligible13th
-          ? `13th-Month Service: ${proTag} (PD 851 eligible)`
-          : `13th-Month Service: ${proTag} (< 1 mo PD 851 minimum)`;
-      } else if (state.mode === 'separation') {
-        readout.textContent = `Tenure: ${ymd} (${roundTag})`;
-      } else {
-        readout.textContent = `Tenure: ${ymd} (${roundTag}) · 13th-Mo: ${proTag}`;
-      }
+      readout.textContent = `Tenure: ${ymd} (${roundTag}) · 13th-Mo: ${proTag}`;
     }
 
     // Hero card
@@ -270,13 +375,13 @@
         ? `1-mo statutory floor (${causeSpec.rateLabel})`
         : `${separation.creditedYears} yrs × ${causeSpec.rateLabel} · Tax-Exempt`;
 
-    // Mobile sticky strip
+    // Mobile sticky strip (spell out "Separation" for clarity)
     el('mobileStripTotal').textContent = formatPhp(totals.grossPayoutCents);
     el('mobileStripSub').textContent = state.mode === '13th'
       ? `Exempt ${formatPhp(thirteenth.exemptCents)} · View Breakdown →`
       : state.mode === 'separation'
         ? `${separation.creditedYears} credited yrs (${causeSpec.rateLabel}) · View Breakdown →`
-        : `13th ${formatPhp(thirteenth.totalPoolCents)} · Sep ${formatPhp(separation.payoutCents)} →`;
+        : `13th ${formatPhp(thirteenth.totalPoolCents)} · Separation ${formatPhp(separation.payoutCents)} · View Breakdown →`;
 
     // Breakdown table visibility & values
     const show13 = totals.include13th;
@@ -386,6 +491,7 @@
 
   for (const btn of document.querySelectorAll('.preset-btn[data-preset]')) {
     btn.onclick = () => {
+      setFieldError('monthlySalary', null);
       state.monthlyBasicCents = Number(btn.dataset.preset) * 100;
       saveState();
       syncInputsFromState();
@@ -393,67 +499,122 @@
     };
   }
 
-  el('monthlySalary').oninput = e => {
-    state.monthlyBasicCents = parsePhpToCents(e.target.value);
-    for (const btn of document.querySelectorAll('.preset-btn[data-preset]')) {
-      const presetCents = Number(btn.dataset.preset) * 100;
-      btn.setAttribute('aria-pressed', String(state.monthlyBasicCents === presetCents));
+  function bindMoneyInput(inputId, stateKey, maxPhp, label) {
+    el(inputId).oninput = e => {
+      const strict = parsePhpStrict(e.target.value, maxPhp);
+      if (strict.status === 'missing') {
+        setFieldError(inputId, null);
+        state[stateKey] = 0;
+        saveState();
+      } else if (strict.status === 'ok') {
+        setFieldError(inputId, null);
+        state[stateKey] = strict.cents;
+        saveState();
+      } else {
+        setFieldError(inputId, strict.status === 'outOfRange'
+          ? `${label} must be between ₱0 and ₱${maxPhp.toLocaleString('en-US')}.`
+          : `Enter a valid ${label.toLowerCase()} (digits, optional commas, up to 2 decimals).`);
+      }
+      if (inputId === 'monthlySalary') {
+        for (const btn of document.querySelectorAll('.preset-btn[data-preset]')) {
+          const presetCents = Number(btn.dataset.preset) * 100;
+          btn.setAttribute('aria-pressed', String(!fieldErrors.has('monthlySalary') && state.monthlyBasicCents === presetCents));
+        }
+      }
+      render();
+    };
+  }
+
+  bindMoneyInput('monthlySalary', 'monthlyBasicCents', 10_000_000, 'Monthly basic salary');
+  bindMoneyInput('otherBonuses', 'otherBonusesCents', 120_000_000, 'Other annual bonuses');
+  bindMoneyInput('lwopDeduction', 'lwopDeductionCents', 120_000_000, 'LWOP deduction');
+  bindMoneyInput('sepAllowance', 'sepAllowanceCents', 10_000_000, 'Integrated allowances');
+
+  function validateDatePair() {
+    const startRaw = el('startDate').value;
+    const endRaw = el('endDate').value;
+    const startOk = Boolean(parseIsoDateUTC(startRaw));
+    const endOk = Boolean(parseIsoDateUTC(endRaw));
+
+    if (!startOk) {
+      setFieldError('startDate', 'Enter a valid Hire Date (YYYY-MM-DD).');
+    } else {
+      setFieldError('startDate', null);
     }
-    saveState();
-    render();
-  };
+    if (!endOk) {
+      setFieldError('endDate', 'Enter a valid Last Working Day (YYYY-MM-DD).');
+    } else if (startOk && startRaw > endRaw) {
+      setFieldError('endDate', '⚠ Hire date must be ≤ last working day.');
+    } else {
+      setFieldError('endDate', null);
+    }
 
-  el('otherBonuses').oninput = e => {
-    state.otherBonusesCents = parsePhpToCents(e.target.value, 120_000_000);
-    saveState();
+    if (startOk && endOk && startRaw <= endRaw) {
+      state.startDate = startRaw;
+      state.endDate = endRaw;
+      saveState();
+    }
     render();
-  };
+  }
 
-  el('lwopDeduction').oninput = e => {
-    state.lwopDeductionCents = parsePhpToCents(e.target.value, 120_000_000);
-    saveState();
-    render();
-  };
+  el('startDate').oninput = validateDatePair;
+  el('startDate').onchange = validateDatePair;
+  el('endDate').oninput = validateDatePair;
+  el('endDate').onchange = validateDatePair;
 
-  el('sepAllowance').oninput = e => {
-    state.sepAllowanceCents = parsePhpToCents(e.target.value);
-    saveState();
-    render();
-  };
-
-  el('startDate').onchange = e => {
-    if (parseIsoDateUTC(e.target.value)) {
-      state.startDate = e.target.value;
+  function bindIntInput(inputId, stateKey, min, max, label) {
+    el(inputId).oninput = e => {
+      const raw = String(e.target.value ?? '').trim();
+      if (!raw) {
+        setFieldError(inputId, null);
+        state[stateKey] = 0;
+        saveState();
+        render();
+        return;
+      }
+      if (!/^\d+$/.test(raw)) {
+        setFieldError(inputId, `${label} must be a whole number (${min}–${max}).`);
+        render();
+        return;
+      }
+      const val = Number.parseInt(raw, 10);
+      if (!Number.isFinite(val) || val < min || val > max) {
+        setFieldError(inputId, `${label} must be between ${min} and ${max}.`);
+        render();
+        return;
+      }
+      setFieldError(inputId, null);
+      state[stateKey] = val;
       saveState();
       render();
-    }
-  };
+    };
+  }
 
-  el('endDate').onchange = e => {
-    if (parseIsoDateUTC(e.target.value)) {
-      state.endDate = e.target.value;
-      saveState();
-      render();
-    }
-  };
-
-  el('manualYears').oninput = e => {
-    const val = Number.parseInt(e.target.value, 10);
-    state.manualYears = Number.isFinite(val) ? Math.min(60, Math.max(0, val)) : 0;
-    saveState();
-    render();
-  };
-
-  el('manualMonths').oninput = e => {
-    const val = Number.parseInt(e.target.value, 10);
-    state.manualMonths = Number.isFinite(val) ? Math.min(11, Math.max(0, val)) : 0;
-    saveState();
-    render();
-  };
+  bindIntInput('manualYears', 'manualYears', 0, 60, 'Full years');
+  bindIntInput('manualMonths', 'manualMonths', 0, 11, 'Extra months');
 
   el('manual13thMonths').oninput = e => {
-    const val = Number.parseFloat(e.target.value);
-    state.manual13thMonths = Number.isFinite(val) ? Math.min(12, Math.max(0, val)) : 0;
+    const raw = String(e.target.value ?? '').trim();
+    if (!raw) {
+      setFieldError('manual13thMonths', null);
+      state.manual13thMonths = 0;
+      saveState();
+      render();
+      return;
+    }
+    if (!/^\d+(?:\.\d{1,2})?$/.test(raw)) {
+      setFieldError('manual13thMonths', 'Enter year months from 0 to 12 (up to 2 decimals).');
+      render();
+      return;
+    }
+    const val = Number.parseFloat(raw);
+    if (!Number.isFinite(val) || val < 0 || val > 12) {
+      setFieldError('manual13thMonths', 'Year months for 13th-month pay must be between 0 and 12.');
+      render();
+      return;
+    }
+    setFieldError('manual13thMonths', null);
+    state.manual13thMonths = Math.round(val * 100) / 100;
     saveState();
     render();
   };
@@ -466,12 +627,14 @@
 
   el('sampleBtn').onclick = () => {
     undoSnapshot = { ...state };
+    clearAllFieldErrors();
     state = { ...SAMPLE_STATE };
     saveState();
     syncInputsFromState();
     render();
     showToast(messages.en.sampleToast, () => {
       if (!undoSnapshot) return;
+      clearAllFieldErrors();
       state = undoSnapshot;
       undoSnapshot = null;
       saveState();
@@ -482,6 +645,7 @@
 
   el('clearBtn').onclick = () => {
     undoSnapshot = { ...state };
+    clearAllFieldErrors();
     state = {
       ...state,
       monthlyBasicCents: 0,
@@ -498,6 +662,7 @@
     render();
     showToast(messages.en.clearedToast, () => {
       if (!undoSnapshot) return;
+      clearAllFieldErrors();
       state = undoSnapshot;
       undoSnapshot = null;
       saveState();
@@ -531,7 +696,7 @@
   }
 
   el('copyBtn').onclick = () => {
-    if (!latestResult) return;
+    if (!latestResult || !latestResult.actionsAllowed) return;
     const { thirteenth, separation, totals, causeSpec } = latestResult;
     const lines = ['PH 13th Month & Separation Breakdown (2025-2026)'];
     if (totals.include13th) {
@@ -550,7 +715,7 @@
   };
 
   el('csvBtn').onclick = () => {
-    if (!latestResult) return;
+    if (!latestResult || !latestResult.actionsAllowed) return;
     const { tenure, thirteenth, separation, totals, causeSpec } = latestResult;
     const rows = [
       ['Benefit / Tax Component', 'Statutory Basis', 'Amount (PHP)']
@@ -591,6 +756,7 @@
   };
 
   el('printBtn').onclick = () => {
+    if (!latestResult || !latestResult.actionsAllowed) return;
     window.print();
   };
 

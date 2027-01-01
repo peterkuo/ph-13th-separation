@@ -1,0 +1,573 @@
+{
+  "schemaVersion": "1.0.0",
+  "appId": "ph-13th-separation",
+  "cases": [
+    {
+      "id": "PH-LAW-SPEC-01-12M-30K",
+      "kind": "normal",
+      "origin": "official-example",
+      "ruleVersion": "ph-pd851-train-2018-2026",
+      "sourceRefs": [
+        "DOLE-PD851",
+        "docs/LAW-SPEC.md#spot-check-1"
+      ],
+      "input": {
+        "mode": "13th",
+        "cause": "none",
+        "tenureMode": "manual",
+        "monthlyBasic": "30000.00",
+        "monthsWorked13th": "12",
+        "otherBonuses": "0"
+      },
+      "expected": {
+        "eligible13th": true,
+        "gross13thCents": "3000000",
+        "exempt13thPoolCents": "3000000",
+        "taxable13thExcessCents": "0",
+        "remainingCapCents": "6000000",
+        "totalGrossPayoutCents": "3000000",
+        "totalTaxExemptCents": "3000000",
+        "totalTaxableExcessCents": "0"
+      },
+      "derivation": [
+        "12 months at PHP 30,000/mo -> earned basic = PHP 360,000.00",
+        "PD 851 13th-month pay = 360,000 / 12 = PHP 30,000.00 (3,000,000 centavos)",
+        "Within PHP 90,000 TRAIN cap -> exempt PHP 30,000.00, taxable excess PHP 0.00, remaining cap PHP 60,000.00"
+      ]
+    },
+    {
+      "id": "PH-LAW-SPEC-02-6M-30K",
+      "kind": "normal",
+      "origin": "official-example",
+      "ruleVersion": "ph-pd851-train-2018-2026",
+      "sourceRefs": [
+        "DOLE-PD851",
+        "docs/LAW-SPEC.md#spot-check-2"
+      ],
+      "input": {
+        "mode": "13th",
+        "cause": "none",
+        "tenureMode": "manual",
+        "monthlyBasic": "30000.00",
+        "monthsWorked13th": "6",
+        "otherBonuses": "0"
+      },
+      "expected": {
+        "eligible13th": true,
+        "gross13thCents": "1500000",
+        "exempt13thPoolCents": "1500000",
+        "taxable13thExcessCents": "0",
+        "totalGrossPayoutCents": "1500000"
+      },
+      "derivation": [
+        "6 months at PHP 30,000/mo -> earned basic = PHP 180,000.00",
+        "PD 851 prorated 13th-month pay = 180,000 / 12 = PHP 15,000.00 (1,500,000 centavos), 100% exempt"
+      ]
+    },
+    {
+      "id": "PH-LAW-SPEC-03-12M-120K-CAP",
+      "kind": "boundary",
+      "origin": "official-example",
+      "ruleVersion": "ph-pd851-train-2018-2026",
+      "sourceRefs": [
+        "BIR-NIRC-32B7e",
+        "docs/LAW-SPEC.md#spot-check-3"
+      ],
+      "input": {
+        "mode": "13th",
+        "cause": "none",
+        "tenureMode": "manual",
+        "monthlyBasic": "120000.00",
+        "monthsWorked13th": "12",
+        "otherBonuses": "0"
+      },
+      "expected": {
+        "gross13thCents": "12000000",
+        "exempt13thPoolCents": "9000000",
+        "taxable13thExcessCents": "3000000",
+        "remainingCapCents": "0",
+        "totalGrossPayoutCents": "12000000",
+        "totalTaxExemptCents": "9000000",
+        "totalTaxableExcessCents": "3000000"
+      },
+      "derivation": [
+        "12 months at PHP 120,000/mo -> 13th-month pay = PHP 120,000.00 (12,000,000 centavos)",
+        "RA 10963 TRAIN exempt ceiling = PHP 90,000.00 (9,000,000 centavos)",
+        "Taxable excess = 120,000 - 90,000 = PHP 30,000.00 (3,000,000 centavos)"
+      ]
+    },
+    {
+      "id": "PH-LAW-SPEC-04-REDUNDANCY-40K-4Y7M",
+      "kind": "normal",
+      "origin": "official-example",
+      "ruleVersion": "ph-pd851-train-2018-2026",
+      "sourceRefs": [
+        "DOLE-Art298",
+        "docs/LAW-SPEC.md#spot-check-4"
+      ],
+      "input": {
+        "mode": "separation",
+        "cause": "redundancy",
+        "tenureMode": "manual",
+        "monthlyBasic": "40000.00",
+        "serviceYears": "4",
+        "extraServiceMonths": "7"
+      },
+      "expected": {
+        "roundedUp": true,
+        "creditedYears": "5",
+        "separationPayCents": "20000000",
+        "floorApplied": false,
+        "totalGrossPayoutCents": "20000000",
+        "totalTaxExemptCents": "20000000",
+        "totalTaxableExcessCents": "0"
+      },
+      "derivation": [
+        "4y 7m -> 7 >= 6 rounds up to 5 credited years",
+        "Redundancy rate = 1.0 mo/yr -> 40,000 * 5 * 1.0 = PHP 200,000.00 (20,000,000 centavos), 100% tax-exempt"
+      ]
+    },
+    {
+      "id": "PH-LAW-SPEC-05-RETRENCHMENT-40K-4Y6M",
+      "kind": "boundary",
+      "origin": "official-example",
+      "ruleVersion": "ph-pd851-train-2018-2026",
+      "sourceRefs": [
+        "DOLE-Art298-299",
+        "docs/LAW-SPEC.md#spot-check-5"
+      ],
+      "input": {
+        "mode": "separation",
+        "cause": "retrenchment",
+        "tenureMode": "manual",
+        "monthlyBasic": "40000.00",
+        "serviceYears": "4",
+        "extraServiceMonths": "6"
+      },
+      "expected": {
+        "roundedUp": true,
+        "creditedYears": "5",
+        "separationPayCents": "10000000",
+        "floorApplied": false,
+        "totalGrossPayoutCents": "10000000",
+        "totalTaxExemptCents": "10000000",
+        "totalTaxableExcessCents": "0"
+      },
+      "derivation": [
+        "4y 6m -> exact 6 months rounds up to 5 credited years",
+        "Retrenchment rate = 0.5 mo/yr -> 40,000 * 5 * 0.5 = PHP 100,000.00 (10,000,000 centavos), 100% tax-exempt"
+      ]
+    },
+    {
+      "id": "PH-REG-06-DEFAULT-45K-5Y7M-8M",
+      "kind": "normal",
+      "origin": "historical-regression",
+      "ruleVersion": "ph-pd851-train-2018-2026",
+      "sourceRefs": [
+        "DOLE-PD851",
+        "DOLE-Art298",
+        "ph-13th-separation/tools/verify.mjs"
+      ],
+      "input": {
+        "mode": "both",
+        "cause": "redundancy",
+        "tenureMode": "dates",
+        "monthlyBasic": "45000.00",
+        "startDate": "2021-01-15",
+        "endDate": "2026-08-31",
+        "serviceYears": "5",
+        "extraServiceMonths": "7",
+        "monthsWorked13th": "8"
+      },
+      "expected": {
+        "creditedYears": "6",
+        "gross13thCents": "3000000",
+        "separationPayCents": "27000000",
+        "totalGrossPayoutCents": "30000000",
+        "totalTaxExemptCents": "30000000",
+        "totalTaxableExcessCents": "0"
+      },
+      "derivation": [
+        "13th month: 45,000 * 8 / 12 = PHP 30,000.00 (3,000,000 centavos)",
+        "Separation: 5y 7m -> 6 yrs * 45,000 * 1.0 = PHP 270,000.00 (27,000,000 centavos)",
+        "Combined payout = PHP 300,000.00, 100% tax-exempt"
+      ]
+    },
+    {
+      "id": "PH-REG-07-HIGH-EXEC-120K-PLUS-20K-BONUS",
+      "kind": "boundary",
+      "origin": "historical-regression",
+      "ruleVersion": "ph-pd851-train-2018-2026",
+      "sourceRefs": [
+        "BIR-NIRC-32B7e",
+        "BIR-NIRC-32B6b",
+        "ph-13th-separation/tools/verify.mjs"
+      ],
+      "input": {
+        "mode": "both",
+        "cause": "redundancy",
+        "tenureMode": "manual",
+        "monthlyBasic": "120000.00",
+        "serviceYears": "5",
+        "extraServiceMonths": "0",
+        "monthsWorked13th": "12",
+        "otherBonuses": "20000.00"
+      },
+      "expected": {
+        "gross13thCents": "12000000",
+        "totalBonusPoolCents": "14000000",
+        "exempt13thPoolCents": "9000000",
+        "taxable13thExcessCents": "5000000",
+        "separationPayCents": "60000000",
+        "totalGrossPayoutCents": "74000000",
+        "totalTaxExemptCents": "69000000",
+        "totalTaxableExcessCents": "5000000"
+      },
+      "derivation": [
+        "13th month PHP 120,000 + other bonuses PHP 20,000 = PHP 140,000 pool -> PHP 90,000 exempt + PHP 50,000 taxable",
+        "Separation pay 5 * 120,000 = PHP 600,000 is 100% tax-exempt (does NOT share PHP 90k cap)",
+        "Total exempt = 90,000 + 600,000 = PHP 690,000; taxable = PHP 50,000; gross = PHP 740,000"
+      ]
+    },
+    {
+      "id": "PH-EDGE-08-RETRENCH-1M-FLOOR",
+      "kind": "boundary",
+      "origin": "independent-hand-calculation",
+      "ruleVersion": "ph-pd851-train-2018-2026",
+      "sourceRefs": [
+        "DOLE-Art298-299"
+      ],
+      "input": {
+        "mode": "separation",
+        "cause": "retrenchment",
+        "tenureMode": "manual",
+        "monthlyBasic": "40000.00",
+        "serviceYears": "1",
+        "extraServiceMonths": "0"
+      },
+      "expected": {
+        "computedSepCents": "2000000",
+        "floorCents": "4000000",
+        "floorApplied": true,
+        "separationPayCents": "4000000",
+        "totalGrossPayoutCents": "4000000"
+      },
+      "derivation": [
+        "1 credited year * 40,000 * 0.5 = PHP 20,000.00 < 1-month statutory minimum PHP 40,000.00",
+        "Statutory floor applies -> PHP 40,000.00 (4,000,000 centavos)"
+      ]
+    },
+    {
+      "id": "PH-EDGE-09-SERIOUS-LOSS-CLOSURE",
+      "kind": "boundary",
+      "origin": "independent-hand-calculation",
+      "ruleVersion": "ph-pd851-train-2018-2026",
+      "sourceRefs": [
+        "DOLE-Art298"
+      ],
+      "input": {
+        "mode": "both",
+        "cause": "retrenchment",
+        "tenureMode": "manual",
+        "monthlyBasic": "40000.00",
+        "serviceYears": "5",
+        "extraServiceMonths": "0",
+        "monthsWorked13th": "6",
+        "seriousLosses": true
+      },
+      "expected": {
+        "separationPayCents": "0",
+        "floorApplied": false,
+        "gross13thCents": "2000000",
+        "totalGrossPayoutCents": "2000000",
+        "totalTaxExemptCents": "2000000"
+      },
+      "derivation": [
+        "Art. 298 closure due to proven serious business losses exempts employer from separation pay (PHP 0)",
+        "13th-month pay (PD 851) remains payable: 40,000 * 6 / 12 = PHP 20,000.00"
+      ]
+    },
+    {
+      "id": "PH-EDGE-10-LWOP-AND-SEP-ALLOWANCE",
+      "kind": "normal",
+      "origin": "independent-hand-calculation",
+      "ruleVersion": "ph-pd851-train-2018-2026",
+      "sourceRefs": [
+        "DOLE-PD851",
+        "DOLE-Art298"
+      ],
+      "input": {
+        "mode": "both",
+        "cause": "redundancy",
+        "tenureMode": "manual",
+        "monthlyBasic": "30000.00",
+        "sepAllowance": "5000.00",
+        "lwopDeduction": "6000.00",
+        "serviceYears": "2",
+        "extraServiceMonths": "5",
+        "monthsWorked13th": "12"
+      },
+      "expected": {
+        "rawBasicEarnedCents": "36000000",
+        "netBasicEarnedCents": "35400000",
+        "gross13thCents": "2950000",
+        "roundedUp": false,
+        "creditedYears": "2",
+        "sepBaseCents": "3500000",
+        "separationPayCents": "7000000",
+        "totalGrossPayoutCents": "9950000"
+      },
+      "derivation": [
+        "13th month excludes sepAllowance: (30,000 * 12 - 6,000) / 12 = 354,000 / 12 = PHP 29,500.00",
+        "2y 5m -> 5 < 6 keeps 2 credited years",
+        "Separation base = 30,000 + 5,000 = PHP 35,000 * 2 = PHP 70,000.00; combined = PHP 99,500.00"
+      ]
+    },
+    {
+      "id": "PH-EDGE-11-HALF-UP-CENTAVO",
+      "kind": "rounding-edge",
+      "origin": "independent-hand-calculation",
+      "ruleVersion": "ph-pd851-train-2018-2026",
+      "sourceRefs": [
+        "DOLE-PD851"
+      ],
+      "input": {
+        "mode": "13th",
+        "cause": "none",
+        "tenureMode": "manual",
+        "monthlyBasic": "10000.02",
+        "monthsWorked13th": "1"
+      },
+      "expected": {
+        "rawBasicEarnedCents": "1000002",
+        "gross13thCents": "83334",
+        "totalGrossPayoutCents": "83334"
+      },
+      "derivation": [
+        "1,000,002 centavos / 12 = 83,333.5 centavos -> HALF_UP rounds to 83,334 centavos (PHP 833.34)"
+      ]
+    }
+  ],
+  "r230Probes": {
+    "amount": {
+      "basis": "PH-AMOUNT-001: Non-negative PHP with up to 2 centavo digits and standard comma grouping up to 10,000,000.00",
+      "digits": 2,
+      "decimal": ".",
+      "group": ",",
+      "allowGrouping": true,
+      "signed": false,
+      "empty": null,
+      "zero": 0,
+      "max": "1000000000",
+      "grouped": [
+        "45,000.00",
+        4500000
+      ],
+      "extra": [
+        [
+          "120000.50",
+          12000050
+        ],
+        [
+          "10000000.00",
+          1000000000
+        ],
+        [
+          "10000000.01",
+          null
+        ],
+        [
+          "-1",
+          null
+        ],
+        [
+          "1,00",
+          null
+        ],
+        [
+          "1.234",
+          null
+        ],
+        [
+          "1e5",
+          null
+        ]
+      ]
+    },
+    "fields": {
+      "monthlyBasicField": {
+        "basis": "PH-FIELD-BASIC-001: Invalid monthlyBasic retracts totalGrossPayoutCents and recovers cleanly",
+        "field": "monthlyBasic",
+        "outputId": "totalGrossPayoutCents",
+        "valid": [
+          "45000.00",
+          30000000
+        ],
+        "cases": [
+          [
+            "",
+            null
+          ],
+          [
+            "-1",
+            null
+          ],
+          [
+            "1.234",
+            null
+          ],
+          [
+            "abc",
+            null
+          ],
+          [
+            "10000000.01",
+            null
+          ],
+          [
+            "0",
+            0
+          ],
+          [
+            "45000.00",
+            30000000
+          ]
+        ]
+      },
+      "endDateField": {
+        "basis": "PH-FIELD-ENDDATE-001: Reversed or invalid exit dates retract totalGrossPayoutCents (PH-13TH-SEPARATION-P2-001)",
+        "field": "endDate",
+        "outputId": "totalGrossPayoutCents",
+        "valid": [
+          "2026-08-31",
+          30000000
+        ],
+        "cases": [
+          [
+            "2021-01-14",
+            null
+          ],
+          [
+            "2026-02-30",
+            null
+          ],
+          [
+            "",
+            null
+          ],
+          [
+            "2021-01-15",
+            30000000
+          ],
+          [
+            "2026-08-31",
+            30000000
+          ]
+        ]
+      }
+    },
+    "boundaries": {
+      "train90kCapBoundary": {
+        "basis": "PH-TRAIN-90K-CAP: Combined 13th-month (30k) + otherBonuses exempt up to exact PHP 90,000.00",
+        "field": "otherBonuses",
+        "outputId": "taxable13thExcessCents",
+        "before": [
+          {
+            "otherBonuses": "59999.99"
+          },
+          0
+        ],
+        "at": [
+          {
+            "otherBonuses": "60000.00"
+          },
+          0
+        ],
+        "after": [
+          {
+            "otherBonuses": "60000.01"
+          },
+          1
+        ]
+      },
+      "sixMonthRoundingBoundary": {
+        "basis": "PH-ART298-6M-ROUND: Extra service months >= 6 round creditedYears up by +1",
+        "field": "extraServiceMonths",
+        "outputId": "creditedYears",
+        "before": [
+          {
+            "tenureMode": "manual",
+            "serviceYears": "4",
+            "extraServiceMonths": "5"
+          },
+          4
+        ],
+        "at": [
+          {
+            "tenureMode": "manual",
+            "serviceYears": "4",
+            "extraServiceMonths": "6"
+          },
+          5
+        ],
+        "after": [
+          {
+            "tenureMode": "manual",
+            "serviceYears": "4",
+            "extraServiceMonths": "7"
+          },
+          5
+        ]
+      },
+      "pd851OneMonthBoundary": {
+        "basis": "PH-PD851-1M-MIN: 13th-month eligibility starts at >= 1.00 month worked",
+        "field": "monthsWorked13th",
+        "outputId": "gross13thCents",
+        "before": [
+          {
+            "tenureMode": "manual",
+            "monthsWorked13th": "0.99"
+          },
+          0
+        ],
+        "at": [
+          {
+            "tenureMode": "manual",
+            "monthsWorked13th": "1.00"
+          },
+          375000
+        ],
+        "after": [
+          {
+            "tenureMode": "manual",
+            "monthsWorked13th": "1.01"
+          },
+          378750
+        ]
+      },
+      "lawYearBoundary": {
+        "basis": "PH-RULESET-2018-2026: Rejects evaluation dates outside 2018-01-01..2026-12-31 without stale fallback",
+        "field": "evaluationDate",
+        "outputId": "totalGrossPayoutCents",
+        "before": [
+          {
+            "evaluationDate": "2018-01-01"
+          },
+          30000000
+        ],
+        "at": [
+          {
+            "evaluationDate": "2026-12-31"
+          },
+          30000000
+        ],
+        "after": [
+          {
+            "evaluationDate": "2027-01-01"
+          },
+          null
+        ]
+      }
+    }
+  }
+}

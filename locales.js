@@ -74,6 +74,7 @@ const messages = {
     "rowTotalExempt": "Total Tax-Exempt Payout",
     "rowTotalTaxable": "Subject to Income Tax (Bonus > 90k)",
     "rowTotalPayout": "Total Estimated Payout",
+    "retractionTitle": "Calculation paused — fix highlighted input",
     "disclaimerText": "For local estimation only — not official legal, HR, or tax advice. Based on Philippine PD 851 (13th Month Pay), Labor Code Arts. 298–299 (0.5 vs 1.0 month/yr, ≥6 months rounded up, 1-month floor), and TRAIN Law RA 10963 / NIRC Sec. 32(B) (PHP 90,000 bonus cap; 100% separation pay exemption for involuntary causes).",
     "rulesTitle": "Philippine Statutory Reference",
     "guideIntro": "Compute Philippine mandatory 13th Month Pay (PD 851, Total Basic Earned ÷ 12) with the PHP 90,000 TRAIN Law tax-exempt ceiling, alongside Labor Code Arts. 298–299 Separation Pay (1.0 vs 0.5 month per year of service, fraction >= 6 months rounded up, 1-month statutory minimum).",

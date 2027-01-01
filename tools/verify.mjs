@@ -157,6 +157,44 @@ test('PH 13th Month Pay (PHP 90k cap) & Separation Pay (0.5 vs 1.0 mo/yr, >=6m r
   // CSV formula injection defense (R190)
   assert.equal(calc.sanitizeCsvCell('=SUM(A1:A2)'), "'=SUM(A1:A2)");
   assert.equal(calc.sanitizeCsvCell('-500'), "'-500");
+
+  // Regression: exact BigInt HALF_UP eliminates IEEE-754 float drift on half-centavo ties
+  const floatTie1 = calc.evaluateBenefits({
+    mode: '13th',
+    tenureMode: 'manual',
+    monthlyBasicCents: 14_057_350,
+    manual13thMonths: 8.11
+  });
+  assert.equal(floatTie1.thirteenth.rawBasicEarnedCents, 114_005_109);
+  const floatTie2 = calc.evaluateBenefits({
+    mode: '13th',
+    tenureMode: 'manual',
+    monthlyBasicCents: 86_865_745,
+    manual13thMonths: 9.7
+  });
+  assert.equal(floatTie2.thirteenth.rawBasicEarnedCents, 842_597_727);
+
+  // Regression: PH-13TH-SEPARATION-P2-001 reversed dates retract outputs & tax conclusions natively
+  const reversed = calc.evaluateBenefits({
+    mode: 'both',
+    tenureMode: 'dates',
+    monthlyBasicCents: 2_400_000,
+    startDate: '2026-01-01',
+    endDate: '2025-12-31'
+  });
+  assert.equal(reversed.actionsAllowed, false);
+  assert.equal(reversed.tenure.valid, false);
+  assert.equal(reversed.snapshot, null);
+  assert.equal(reversed.thirteenth.remainingCapCents, 0);
+  assert.equal(reversed.totals.grossPayoutCents, 0);
+
+  // Regression: strict PHP money parsing rejects malformed/negative/excess-precision inputs
+  assert.equal(calc.parsePhpStrict('45,000.00').cents, 4_500_000);
+  assert.equal(calc.parsePhpStrict('-500').status, 'invalid');
+  assert.equal(calc.parsePhpStrict('1.234').status, 'invalid');
+  assert.equal(calc.parsePhpStrict('1,00').status, 'invalid');
+  assert.equal(calc.parsePhpStrict('abc').status, 'invalid');
+  assert.equal(calc.parsePhpStrict('10000000.01').status, 'outOfRange');
 });
 
 test('one portable file with same version and full license', () => {

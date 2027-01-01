@@ -2,20 +2,33 @@
 
 // Philippines 13th Month Pay (PD 851 & RA 10963 PHP 90,000 tax-exempt cap)
 // + Labor Code Statutory Separation Pay (Art. 298-299, 0.5 vs 1.0 mo/yr, >=6m rounded up).
-// All monetary amounts use integer centavos (1 PHP = 100 centavos) for zero rounding drift,
-// and all calendar date arithmetic uses Date.UTC() to eliminate DST +/-1 day errors.
+// Powered by the compiled calculator-kit deterministic BigInt DAG engine (R236 self-contained).
+
+const _Kit = typeof module !== 'undefined' && typeof require === 'function'
+  ? require('./calc-kit.js')
+  : globalThis.CalculatorKit;
+const _Descriptor = typeof module !== 'undefined' && typeof require === 'function'
+  ? require('./calc-descriptor.js')
+  : globalThis.CalculatorDescriptor;
+
+if (!_Kit || !_Descriptor) {
+  throw new Error('Missing CalculatorKit or CalculatorDescriptor runtime bundle.');
+}
+
+const ENGINE = _Kit.createCalculatorEngine(_Descriptor);
+const PARAMS = _Descriptor.params.ph2026;
 
 const LAW_META = Object.freeze({
-  region: 'PH',
-  taxYear: '2025-2026',
-  effectiveFrom: '2025-01-01',
-  reviewDue: '2027-01-01',
-  authority: 'DOLE (PD 851, Labor Code Art. 298-299) & BIR (RA 10963 TRAIN Sec. 32(B)(7)(e))',
-  officialUrl: 'https://www.dole.gov.ph/'
+  region: _Descriptor.LAW_META.region,
+  taxYear: _Descriptor.LAW_META.taxYear,
+  effectiveFrom: _Descriptor.LAW_META.effectiveFrom,
+  reviewDue: _Descriptor.LAW_META.reviewDue,
+  authority: _Descriptor.LAW_META.authority,
+  officialUrl: _Descriptor.LAW_META.officialUrl
 });
 
-const MAX_MONTHLY_CENTS = 1_000_000_000; // PHP 10,000,000.00 / mo ceiling
-const THIRTEENTH_EXEMPT_CAP_CENTS = 9_000_000; // PHP 90,000.00 annual tax-exempt ceiling
+const MAX_MONTHLY_CENTS = Number(PARAMS.maxMonthlyCents); // PHP 10,000,000.00 / mo ceiling
+const THIRTEENTH_EXEMPT_CAP_CENTS = Number(PARAMS.thirteenthExemptCapCents); // PHP 90,000.00 annual cap
 const MS_PER_DAY = 86_400_000;
 
 const SEPARATION_CAUSES = Object.freeze({
@@ -34,15 +47,9 @@ const SEPARATION_CAUSES = Object.freeze({
 });
 
 function parseIsoDateUTC(iso) {
-  if (typeof iso !== 'string') return null;
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso.trim());
-  if (!m) return null;
-  const y = Number(m[1]);
-  const mo = Number(m[2]);
-  const d = Number(m[3]);
-  const dt = new Date(Date.UTC(y, mo - 1, d));
-  if (dt.getUTCFullYear() !== y || dt.getUTCMonth() !== mo - 1 || dt.getUTCDate() !== d) return null;
-  return dt;
+  const res = _Kit.parseStrictIsoDate(iso);
+  if (res.status !== 'ok') return null;
+  return new Date(Date.UTC(res.value.year, res.value.month - 1, res.value.day));
 }
 
 function isLawReviewDue(nowDate = new Date()) {
@@ -58,16 +65,37 @@ function clampCents(val, max = MAX_MONTHLY_CENTS) {
   return Math.min(max, Math.round(n));
 }
 
+function stripPesoPrefix(raw) {
+  return String(raw ?? '').trim().replace(/^₱\s*/u, '').trim();
+}
+
+function parsePhpStrict(raw, maxPhp = MAX_MONTHLY_CENTS / 100) {
+  const cleaned = stripPesoPrefix(raw);
+  if (!cleaned) return { status: 'missing', cents: 0, reason: 'empty' };
+  const maxCentsBig = BigInt(Math.round(maxPhp * 100));
+  const parsed = _Kit.parseStrictInputNumber(cleaned, {
+    digits: 2,
+    decimal: '.',
+    group: ',',
+    allowGrouping: true,
+    signed: false,
+    min: 0n,
+    max: maxCentsBig
+  });
+  if (parsed.status !== 'ok') {
+    return { status: parsed.status, cents: null, reason: parsed.reason };
+  }
+  return { status: 'ok', cents: _Kit.toSafeIntegerOrThrow(parsed.value), reason: null };
+}
+
 function parsePhpToCents(raw, maxPhp = MAX_MONTHLY_CENTS / 100) {
   if (typeof raw === 'number') {
     if (!Number.isFinite(raw) || raw <= 0) return 0;
     return Math.min(Math.round(maxPhp * 100), Math.round(raw * 100));
   }
-  const cleaned = String(raw ?? '').replace(/[₱,\s]/g, '').trim();
-  if (!cleaned) return 0;
-  const val = Number.parseFloat(cleaned);
-  if (!Number.isFinite(val) || val <= 0) return 0;
-  return Math.min(Math.round(maxPhp * 100), Math.round(val * 100));
+  const strict = parsePhpStrict(raw, maxPhp);
+  if (strict.status === 'ok') return strict.cents;
+  return 0;
 }
 
 function formatPhp(cents) {
@@ -78,6 +106,10 @@ function formatPhp(cents) {
   const centavos = String(abs % 100).padStart(2, '0');
   const grouped = String(pesos).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
   return `${sign}\u20b1${grouped}.${centavos}`;
+}
+
+function centsToDecimalString(cents) {
+  return _Kit.formatMinorToDecimalString(BigInt(Math.max(0, Math.round(cents))), 2, '.');
 }
 
 function computeCalendarTenure(startIso, endIso) {
@@ -96,6 +128,7 @@ function computeCalendarTenure(startIso, endIso) {
       yearDays: 0,
       yearMonthsEquivalent: 0,
       yearFullMonths: 0,
+      monthSlices: [],
       eligible13th: false
     };
   }
@@ -104,7 +137,8 @@ function computeCalendarTenure(startIso, endIso) {
   const endMs = endDt.getTime();
   const totalDays = Math.round((endMs - startMs) / MS_PER_DAY) + 1;
 
-  // Inclusive end (+1 day) yields exact calendar Y/M/D (e.g., Jan 15 -> Jul 14 = 6m 0d)
+  // Inclusive end (+1 day) yields exact calendar Y/M/D (e.g., Jan 15 -> Jul 14 = 6m 0d,
+  // and leap anniversary 2020-02-29 -> 2025-02-28 = 5y 0m 0d).
   const endPlusOne = new Date(endMs + MS_PER_DAY);
   let years = endPlusOne.getUTCFullYear() - startDt.getUTCFullYear();
   let months = endPlusOne.getUTCMonth() - startDt.getUTCMonth();
@@ -207,7 +241,11 @@ function normalizeInput(input = {}) {
   };
 }
 
-function evaluateBenefits(rawInput = {}) {
+function toNum(v) {
+  return typeof v === 'bigint' ? _Kit.toSafeIntegerOrThrow(v) : Number(v ?? 0);
+}
+
+function evaluateBenefits(rawInput = {}, options = {}) {
   const cfg = normalizeInput(rawInput);
   const causeSpec = SEPARATION_CAUSES[cfg.cause];
 
@@ -215,12 +253,10 @@ function evaluateBenefits(rawInput = {}) {
   let years = cfg.manualYears;
   let months = cfg.manualMonths;
   let days = 0;
-  let creditedYears = cfg.manualMonths >= 6 ? cfg.manualYears + 1 : cfg.manualYears;
-  let roundedUp = cfg.manualMonths >= 6;
   let targetYear = null;
   let yearMonthsEquivalent = cfg.manual13thMonths;
-  let eligible13th = cfg.manual13thMonths >= 1;
-  let rawBasicEarnedCents = Math.round(cfg.monthlyBasicCents * cfg.manual13thMonths);
+  let calRawBasicBig = 0n;
+  let calEligibleFlag = 'auto';
 
   if (cfg.tenureMode === 'dates') {
     const cal = computeCalendarTenure(cfg.startDate, cfg.endDate);
@@ -228,69 +264,81 @@ function evaluateBenefits(rawInput = {}) {
     years = cal.years;
     months = cal.months;
     days = cal.days;
-    creditedYears = cal.creditedYears;
-    roundedUp = cal.roundedUp;
     targetYear = cal.targetYear;
     yearMonthsEquivalent = cal.yearMonthsEquivalent;
-    eligible13th = cal.eligible13th;
+    calEligibleFlag = cal.eligible13th ? 'true' : 'false';
 
     if (cal.valid) {
-      rawBasicEarnedCents = 0;
+      const basicBig = BigInt(cfg.monthlyBasicCents);
       for (const s of cal.monthSlices) {
         if (s.isFull) {
-          rawBasicEarnedCents += cfg.monthlyBasicCents;
+          calRawBasicBig += basicBig;
         } else {
-          rawBasicEarnedCents += Math.round((cfg.monthlyBasicCents * s.workedDays) / s.daysInMonth);
+          calRawBasicBig += _Kit.divRoundBigInt(basicBig * BigInt(s.workedDays), BigInt(s.daysInMonth), 'HALF_UP');
         }
       }
-    } else {
-      rawBasicEarnedCents = 0;
     }
   }
 
-  // 13th Month Pay (PD 851) & PHP 90,000 TRAIN Ceiling (RA 10963)
-  const netBasicEarnedCents = Math.max(0, rawBasicEarnedCents - cfg.lwopDeductionCents);
-  const gross13thCents = (tenureValid && eligible13th && cfg.monthlyBasicCents > 0)
-    ? Math.round(netBasicEarnedCents / 12)
-    : 0;
-  const totalBonusPoolCents = gross13thCents + cfg.otherBonusesCents;
-  const exempt13thPoolCents = Math.min(THIRTEENTH_EXEMPT_CAP_CENTS, totalBonusPoolCents);
-  const taxable13thExcessCents = Math.max(0, totalBonusPoolCents - THIRTEENTH_EXEMPT_CAP_CENTS);
-  const remainingCapCents = Math.max(0, THIRTEENTH_EXEMPT_CAP_CENTS - totalBonusPoolCents);
+  const manual13thHundredths = Math.round(cfg.manual13thMonths * 100);
+  const engineInputs = {
+    mode: cfg.mode,
+    cause: cfg.cause,
+    tenureMode: cfg.tenureMode,
+    monthlyBasic: centsToDecimalString(cfg.monthlyBasicCents),
+    sepAllowance: centsToDecimalString(cfg.sepAllowanceCents),
+    otherBonuses: centsToDecimalString(cfg.otherBonusesCents),
+    lwopDeduction: centsToDecimalString(cfg.lwopDeductionCents),
+    startDate: cfg.startDate,
+    endDate: cfg.endDate,
+    serviceYears: String(years),
+    extraServiceMonths: String(months),
+    monthsWorked13th: _Kit.formatMinorToDecimalString(BigInt(manual13thHundredths), 2, '.'),
+    seriousLosses: cfg.seriousLosses,
+    calendarRawBasicOverride: cfg.tenureMode === 'dates' ? 'on' : 'off',
+    calendarRawBasicCents: calRawBasicBig.toString(),
+    calendarEligible13th: cfg.tenureMode === 'dates' ? calEligibleFlag : 'auto'
+  };
 
-  // Separation Pay (Labor Code Art. 298-299) & NIRC Sec. 32(B)(6)(b) 100% exemption
-  const sepBaseCents = cfg.monthlyBasicCents + cfg.sepAllowanceCents;
-  let computedSepCents = 0;
-  let floorCents = 0;
-  let floorApplied = false;
-  let separationPayCents = 0;
-
-  if (tenureValid && sepBaseCents > 0 && !cfg.seriousLosses) {
-    computedSepCents = cfg.cause === 'redundancy'
-      ? sepBaseCents * creditedYears
-      : Math.round((sepBaseCents * creditedYears) / 2);
-    floorCents = sepBaseCents; // Statutory minimum: at least 1 month pay
-    separationPayCents = Math.max(floorCents, computedSepCents);
-    floorApplied = computedSepCents < floorCents;
-  }
+  const engineRes = ENGINE.evaluate(engineInputs, options.evaluationDate ? { evaluationDate: options.evaluationDate } : {});
+  const out = engineRes.snapshot ? engineRes.snapshot.outputs : null;
 
   const include13th = cfg.mode === 'both' || cfg.mode === '13th';
   const includeSep = cfg.mode === 'both' || cfg.mode === 'separation';
 
-  const active13thTotalCents = include13th ? totalBonusPoolCents : 0;
-  const active13thExemptCents = include13th ? exempt13thPoolCents : 0;
-  const active13thTaxableCents = include13th ? taxable13thExcessCents : 0;
-  const activeSepCents = includeSep ? separationPayCents : 0;
+  const roundedUp = out ? Boolean(out.roundedUp) : false;
+  const creditedYears = out ? toNum(out.creditedYears) : 0;
+  const eligible13th = out ? Boolean(out.eligible13th) : false;
 
-  const totalGrossPayoutCents = active13thTotalCents + activeSepCents;
-  const totalTaxExemptCents = active13thExemptCents + activeSepCents;
-  const totalTaxableExcessCents = active13thTaxableCents;
+  const rawBasicEarnedCents = out ? toNum(out.rawBasicEarnedCents) : 0;
+  const netBasicEarnedCents = out ? toNum(out.netBasicEarnedCents) : 0;
+  const gross13thCents = out ? toNum(out.gross13thCents) : 0;
+  const totalBonusPoolCents = out ? toNum(out.totalBonusPoolCents) : 0;
+  const exempt13thPoolCents = out ? toNum(out.exempt13thPoolCents) : 0;
+  const taxable13thExcessCents = out ? toNum(out.taxable13thExcessCents) : 0;
+  const remainingCapCents = out ? toNum(out.remainingCapCents) : 0;
+
+  const sepBaseCents = out ? toNum(out.sepBaseCents) : (cfg.monthlyBasicCents + cfg.sepAllowanceCents);
+  const computedSepCents = out ? toNum(out.computedSepCents) : 0;
+  const floorCents = out ? toNum(out.floorCents) : 0;
+  const floorApplied = out ? Boolean(out.floorApplied) : false;
+  const separationPayCents = out ? toNum(out.separationPayCents) : 0;
+
+  const totalGrossPayoutCents = out ? toNum(out.totalGrossPayoutCents) : 0;
+  const totalTaxExemptCents = out ? toNum(out.totalTaxExemptCents) : 0;
+  const totalTaxableExcessCents = out ? toNum(out.totalTaxableExcessCents) : 0;
 
   return {
+    actionsAllowed: engineRes.actionsAllowed,
+    status: engineRes.status,
+    errorField: engineRes.errorField,
+    reason: engineRes.reason,
+    ruleSetId: engineRes.ruleSetId,
+    snapshot: engineRes.snapshot,
     config: cfg,
     causeSpec,
     tenure: {
-      valid: tenureValid,
+      valid: tenureValid && engineRes.actionsAllowed,
       years,
       months,
       days,
@@ -333,21 +381,19 @@ function evaluateBenefits(rawInput = {}) {
 }
 
 function sanitizeCsvCell(val) {
-  const str = String(val ?? '');
-  const escaped = /^[=+\-@\t\r]/.test(str) ? "'" + str : str;
-  if (/[",\n\r]/.test(escaped)) {
-    return '"' + escaped.replaceAll('"', '""') + '"';
-  }
-  return escaped;
+  return _Kit.formatCsvCell({ kind: 'text', value: String(val ?? '') });
 }
 
 if (typeof module !== 'undefined') {
   module.exports = {
+    ENGINE,
+    DESCRIPTOR: _Descriptor,
     LAW_META,
     THIRTEENTH_EXEMPT_CAP_CENTS,
     SEPARATION_CAUSES,
     parseIsoDateUTC,
     isLawReviewDue,
+    parsePhpStrict,
     parsePhpToCents,
     formatPhp,
     computeCalendarTenure,

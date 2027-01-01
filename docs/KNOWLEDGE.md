@@ -36,6 +36,10 @@
 - **例外項目預設收折**：其他年度獎金、LWOP 扣薪、併入離職補償基數之固定津貼、嚴重虧損歇業（Art. 298）預設收折於 `<details id="exceptionsDetails">`，守住 80/20 首屏極簡。
 
 ### 踩坑與解法（防重踩）
+- **2027-01-01｜舊版 JS 浮點半厘捨入誤差與無效日期 `remainingCapCents` 洩漏（`calculator-kit` 換代抓蟲）**：
+  - `Math.round(14057350 * 8.11)` 因 IEEE-754 表達為 `114005108.49999999` 少算 1 centavo（正解 `114005109`）；`Math.round(86865745 * 9.7)` 同理少算 1 centavo（正解 `842597727`）。改由 BigInt DAG `mulDivRound(..., HALF_UP)` 完全消除。
+  - 舊版在日期逆序（`startDate > endDate`）時雖將總額歸零，仍回傳 `remainingCapCents: 9000000`；現由 `descriptor.json` 透過 `activeDateSpanGuard` 統一撤回全部必要輸出並令 `actionsAllowed: false`、`snapshot: null`。
+- **2027-01-01｜內嵌 `<input>` 手機 `44px` 熱區與紅框同步**：`.money-input-wrap` 外框雖達 `45px`，仍須替內層 `<input>` 加 `min-height: var(--tap-min)` 才能讓無頭量測 `tinyControls` 歸零；紅框警示須補 `.money-input-wrap:has(input[aria-invalid="true"]) { border-color: var(--danger); }`，並為 `.date-grid` / `.manual-grid` 加 `align-items: start` 防止單側錯誤訊息拉歪鄰欄。
 - **2026-12-27｜巢狀寫入鎖死鎖預防**：已取得外層寫入鎖後呼叫 `new.mjs` 前須設定 `$env:WEBAPP_LOCK_TOKEN`，否則 `new.mjs` 內部 `siblingWriter` 會等自己釋放鎖而逾時 30s。
 - **2026-12-27｜`body` 單欄 Grid R170 警告與 `size="1"`**：`body` 若設為 `display: grid` 且頁內含 `<input type="date">`，須同步為 `body` 補上 `grid-template-columns: minmax(0, 1fr)` 並為所有 `<input>`（含 `type="date"`）加上 `size="1"`。
 
